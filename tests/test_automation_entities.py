@@ -348,7 +348,11 @@ async def test_the_important_sensors_are_on_and_the_rest_off() -> None:
     live = {d.key for d in FOCUS_SENSORS if d.live}
     assert live == {"next_station", "current_station", "speed", "heading",
                     "progress", "remaining_distance"}
-    assert not any(d.entity_registry_enabled_default for d in ROUTE_DISRUPTION_SENSORS)
+    # v2.30.0: the times and numbers to trigger on are on; the rest off.
+    assert {d.key for d in ROUTE_DISRUPTION_SENSORS if d.entity_registry_enabled_default} == {
+        "extra_travel_minutes", "disruption_impact",
+        "disruption_expected_end", "next_works_start",
+    }
 
 
 async def test_focus_entities_register_and_unregister(hass: HomeAssistant) -> None:

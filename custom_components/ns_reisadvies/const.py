@@ -173,6 +173,11 @@ FAV_RUN_LOOKAROUND_HOURS = 4
 # Two minutes is well inside the five-minute default scan interval and
 # keeps several routes on one request.
 DISRUPTIONS_CACHE_SECONDS = 120
+# v2.30.0: planned engineering works change slowly and the unfiltered
+# feed is larger, so it is asked for once an hour, shared by every route;
+# works up to two weeks ahead are kept.
+PLANNED_DISRUPTIONS_CACHE_SECONDS = 3600
+PLANNED_DISRUPTIONS_DAYS = 14
 
 # Dienstkaartje (v2.27.0). Someone else's hobby server, so: one answer
 # per person is reused for two minutes, the on-demand sweep of everyone

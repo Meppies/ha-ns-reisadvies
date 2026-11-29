@@ -117,13 +117,21 @@ async def test_setup_adds_the_route_sensors(hass: HomeAssistant) -> None:
 async def test_setup_adds_one_national_disruption_sensor(
     hass: HomeAssistant,
 ) -> None:
-    """It belongs to the hub, so it comes without a subentry."""
+    """They belong to the hub, so they come without a subentry.
+
+    One national disruption sensor, and since v2.30.0 one count per kind.
+    """
     added = await _setup(hass, {"a": _route(), "b": _route()})
     national = [entry for entry in added if not entry[1].get("config_subentry_id")]
     assert len(national) == 1
     entities = national[0][0]
-    assert [type(e) for e in entities] == [NSReisadviesNationalDisruptionSensor]
+    assert type(entities[0]) is NSReisadviesNationalDisruptionSensor
     assert entities[0]._attr_suggested_object_id == "ns_disruptions"
+    assert [e.entity_id for e in entities[1:]] == [
+        "sensor.ns_unplanned_disruptions",
+        "sensor.ns_engineering_works",
+        "sensor.ns_calamities",
+    ]
 
 
 async def test_setup_leaves_disruptions_out_when_switched_off(

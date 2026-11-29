@@ -333,6 +333,36 @@
       },
       "last_departure": {
         "name": "Last train today"
+      },
+      "extra_travel_minutes": {
+        "name": "Extra travel time (minutes)"
+      },
+      "disruption_impact": {
+        "name": "Disruption impact"
+      },
+      "disruption_phase": {
+        "name": "Disruption phase"
+      },
+      "disruption_start": {
+        "name": "Disruption started"
+      },
+      "disruption_expected_end": {
+        "name": "Disruption expected to end"
+      },
+      "next_works_start": {
+        "name": "Next engineering works start"
+      },
+      "next_works_end": {
+        "name": "Next engineering works end"
+      },
+      "national_unplanned_disruptions": {
+        "name": "Disruptions in the country"
+      },
+      "national_engineering_works": {
+        "name": "Engineering works in the country"
+      },
+      "national_calamities": {
+        "name": "Calamities"
       }
     },
     "binary_sensor": {
@@ -368,6 +398,15 @@
       },
       "shorter_train": {
         "name": "Shorter train"
+      },
+      "trip_affected": {
+        "name": "My trip affected"
+      },
+      "alternative_transport": {
+        "name": "Replacement transport"
+      },
+      "works_this_week": {
+        "name": "Engineering works this week"
       }
     },
     "event": {
@@ -382,7 +421,10 @@
               "departed": "Departed",
               "arrived": "Arrived",
               "disruption_started": "Disruption started",
-              "disruption_ended": "Disruption ended"
+              "disruption_ended": "Disruption ended",
+              "disruption_updated": "Disruption updated",
+              "works_announced": "Engineering works announced",
+              "trip_affected": "My trip affected"
             }
           }
         }

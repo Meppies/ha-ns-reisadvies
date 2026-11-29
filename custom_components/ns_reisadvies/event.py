@@ -41,6 +41,10 @@ EVENT_TYPES = [
     "arrived",
     "disruption_started",
     "disruption_ended",
+    # v2.30.0
+    "disruption_updated",
+    "works_announced",
+    "trip_affected",
 ]
 
 

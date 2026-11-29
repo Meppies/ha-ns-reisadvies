@@ -333,6 +333,36 @@
       },
       "last_departure": {
         "name": "Laatste trein vandaag"
+      },
+      "extra_travel_minutes": {
+        "name": "Extra reistijd (minuten)"
+      },
+      "disruption_impact": {
+        "name": "Ernst storing"
+      },
+      "disruption_phase": {
+        "name": "Fase storing"
+      },
+      "disruption_start": {
+        "name": "Storing begonnen"
+      },
+      "disruption_expected_end": {
+        "name": "Storing verwacht voorbij"
+      },
+      "next_works_start": {
+        "name": "Begin volgende werkzaamheden"
+      },
+      "next_works_end": {
+        "name": "Einde volgende werkzaamheden"
+      },
+      "national_unplanned_disruptions": {
+        "name": "Storingen in het land (ongepland)"
+      },
+      "national_engineering_works": {
+        "name": "Werkzaamheden in het land"
+      },
+      "national_calamities": {
+        "name": "Calamiteiten"
       }
     },
     "binary_sensor": {
@@ -368,6 +398,15 @@
       },
       "shorter_train": {
         "name": "Kortere trein"
+      },
+      "trip_affected": {
+        "name": "Mijn reis geraakt"
+      },
+      "alternative_transport": {
+        "name": "Vervangend vervoer"
+      },
+      "works_this_week": {
+        "name": "Werkzaamheden deze week"
       }
     },
     "event": {
@@ -382,7 +421,10 @@
               "departed": "Vertrokken",
               "arrived": "Aangekomen",
               "disruption_started": "Storing begonnen",
-              "disruption_ended": "Storing voorbij"
+              "disruption_ended": "Storing voorbij",
+              "disruption_updated": "Storing bijgewerkt",
+              "works_announced": "Werkzaamheden aangekondigd",
+              "trip_affected": "Mijn reis geraakt"
             }
           }
         }

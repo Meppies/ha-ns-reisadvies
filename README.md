@@ -375,6 +375,13 @@ settings with one click. A route called *Werk* gives:
 | `binary_sensor.ns_werk_cancelled`               | yes | The train will not run                                              |
 | `binary_sensor.ns_werk_platform_changed`        | yes | The platform differs from the planned one                           |
 | `binary_sensor.ns_werk_route_disruption`        | yes | There is a disruption or engineering work on this journey           |
+| `binary_sensor.ns_werk_trip_affected`           | yes | A disruption or engineering work lies on *your* trip's stations while you travel |
+| `binary_sensor.ns_werk_alternative_transport`   | yes | NS runs replacement transport (buses) on this journey now           |
+| `binary_sensor.ns_werk_works_this_week`         | yes | Engineering works on this journey within the next seven days        |
+| `sensor.ns_werk_next_works_start`               | yes | When the next engineering works on this journey begin (timestamp)   |
+| `sensor.ns_werk_disruption_expected_end`        | yes | When NS expects the disruption on this journey to be over (timestamp) |
+| `sensor.ns_werk_extra_travel_minutes`           | yes | NS's extra travel time as a number of minutes                       |
+| `sensor.ns_werk_disruption_impact`              | yes | How serious NS rates it, 1 (least) to 5                             |
 | `sensor.ns_werk_next_station` *(live)*          | yes | Where the train stops next                                          |
 | `sensor.ns_werk_speed` *(live)*                 | yes | Speed in km/h                                                       |
 | `sensor.ns_werk_progress` *(live)*              | yes | How far along your own stretch the train is, 0–100 %                |
@@ -397,9 +404,25 @@ settings with one click. A route called *Werk* gives:
 | `sensor.ns_werk_unplanned_disruptions`          | no  | Number of unplanned disruptions on the journey                      |
 | `sensor.ns_werk_engineering_works`              | no  | Number of engineering works on the journey                          |
 | `sensor.ns_werk_extra_travel_time`              | no  | NS's estimate of the extra time, such as `+30 min`                  |
+| `sensor.ns_werk_next_works_end`                 | no  | When the next engineering works end (timestamp)                     |
+| `sensor.ns_werk_disruption_start`               | no  | When the disruption on this journey began (timestamp)               |
+| `sensor.ns_werk_disruption_phase`               | no  | NS's phase of the disruption, in NS's own words (`phase_id` attribute) |
 
-And one for the whole installation: `binary_sensor.ns_calamity`, on
-while NS has a calamity announcement out anywhere in the country.
+And for the whole installation: `binary_sensor.ns_calamity`, on while
+NS has a calamity announcement out anywhere in the country, plus
+`sensor.ns_unplanned_disruptions`, `sensor.ns_engineering_works` and
+`sensor.ns_calamities`, the national count of each kind.
+
+**Disruptions ahead and against your trip.** NS announces engineering
+works well ahead. Once an hour the integration reads that list too and
+keeps what starts within two weeks on your journey's stations, so
+*next works start* and *works this week* know about next weekend
+before it begins. *My trip affected* compares every disruption and
+planned work with the focus trip: the same stations **and** the time
+you travel, so works next weekend do not switch it on for today's
+train. A calamity has no stations to compare with and keeps its own
+national sensor. The attributes say what, the advice and the extra
+time.
 
 **Time to get to the station.** Each route can carry how many minutes
 it takes you to reach the departure station — on foot, by bike, bus or
@@ -430,7 +453,10 @@ Outside the window they read *unknown*, which is the truth.
 to the focus trip or its line, and the same thing is fired on the
 event bus as `ns_reisadvies_event`. The `event_type` is one of
 `platform_changed`, `delay_changed`, `cancelled`, `departed`,
-`arrived`, `disruption_started` or `disruption_ended`, and the event
+`arrived`, `disruption_started`, `disruption_ended`,
+`disruption_updated` (the expected end or NS's phase changed),
+`works_announced` (new engineering works on your journey) or
+`trip_affected` (your trip just became affected), and the event
 carries the train, the stations and what changed (`platform` and
 `previous_platform`, `delay` and `previous_delay`, …). Old and new
 are only compared for the *same* trip, so the focus moving on to the
@@ -487,6 +513,47 @@ automation:
       - action: notify.mobile_app_telefoon
         data:
           message: "{{ trigger.event.data.train }} has just left."
+
+  - alias: "Engineering works on my line tomorrow"
+    triggers:
+      - trigger: time_pattern
+        hours: "20"
+        minutes: "0"
+    conditions:
+      - condition: template
+        value_template: >-
+          {% set start = states('sensor.ns_werk_next_works_start') | as_datetime %}
+          {{ start is not none and start.date() == (now() + timedelta(days=1)).date() }}
+    actions:
+      - action: notify.mobile_app_telefoon
+        data:
+          title: "{{ state_attr('sensor.ns_werk_next_works_start', 'title') }}"
+          message: "{{ state_attr('sensor.ns_werk_next_works_start', 'period') }}"
+
+  - alias: "My train is caught by a disruption"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ns_werk_trip_affected
+        to: "on"
+    actions:
+      - action: notify.mobile_app_telefoon
+        data:
+          title: "{{ state_attr('binary_sensor.ns_werk_trip_affected', 'title') }}"
+          message: >-
+            {{ state_attr('binary_sensor.ns_werk_trip_affected', 'advices') | join(' ') }}
+
+  - alias: "More than a quarter of an hour extra"
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.ns_werk_extra_travel_minutes
+        above: 15
+    actions:
+      - action: notify.mobile_app_telefoon
+        data:
+          message: >-
+            Allow {{ states('sensor.ns_werk_extra_travel_minutes') }} minutes extra;
+            expected to be over at
+            {{ as_timestamp(states('sensor.ns_werk_disruption_expected_end')) | timestamp_custom('%H:%M') }}.
 ```
 
 ## Lovelace card

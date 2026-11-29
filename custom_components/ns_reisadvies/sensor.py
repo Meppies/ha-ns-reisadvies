@@ -176,9 +176,13 @@ async def async_setup_entry(
     first_coord = next(iter(runtime.coordinators.values()), None)
     if first_coord is not None and first_coord.watch_disruptions:
         async_add_entities(
-            [NSReisadviesNationalDisruptionSensor(
-                first_coord, hub_id=entry.entry_id,
-            )]
+            [
+                NSReisadviesNationalDisruptionSensor(first_coord, hub_id=entry.entry_id),
+                *(
+                    NSNationalCountSensor(first_coord, description, hub_id=entry.entry_id)
+                    for description in NATIONAL_DISRUPTION_SENSORS
+                ),
+            ]
         )
 
     # v2.27.0: one sensor per person followed on Dienstkaartje. These
@@ -581,6 +585,38 @@ class NSReisadviesNationalDisruptionSensor(
         return attributes
 
 
+class NSNationalCountSensor(CoordinatorEntity[NSUpdateCoordinator], SensorEntity):
+    """How many of one kind NS has out nationally (v2.30.0)."""
+
+    _attr_should_poll = False
+    _attr_has_entity_name = True
+    entity_description: NSRouteCountDescription
+
+    def __init__(
+        self,
+        coordinator: NSUpdateCoordinator,
+        description: NSRouteCountDescription,
+        *,
+        hub_id: str,
+    ) -> None:
+        """Belong to the hub, beside the national disruptions sensor."""
+        super().__init__(coordinator)
+        self.entity_description = description
+        self._attr_translation_key = description.key
+        object_id = description.key.removeprefix("national_")
+        self.entity_id = f"sensor.ns_{object_id}"
+        self._attr_unique_id = f"{hub_id}_{description.key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{hub_id}_hub")},
+            name="NS Reisadvies",
+            manufacturer="NS",
+        )
+
+    @property
+    def native_value(self) -> int:
+        return int(self.entity_description.value_fn(self.coordinator))
+
+
 class NSReisadviesStaffSensor(CoordinatorEntity[NSUpdateCoordinator], SensorEntity):
     """Which train someone followed on Dienstkaartje is working.
 
@@ -958,6 +994,54 @@ class NSRouteCountDescription(SensorEntityDescription):
     """A count read straight off the coordinator."""
 
     value_fn: Callable[[NSUpdateCoordinator], Any]
+    attrs_fn: Callable[[NSUpdateCoordinator], dict[str, Any] | None] | None = None
+
+
+def _fact(key: str) -> Callable[[NSUpdateCoordinator], Any]:
+    """One value from the route's disruption facts (v2.30.0)."""
+    def read(coordinator: NSUpdateCoordinator) -> Any:
+        return (coordinator.disruption_facts or {}).get(key)
+    return read
+
+
+def _brief_of(key: str, field: str) -> Callable[[NSUpdateCoordinator], Any]:
+    """One field of one of the facts' disruption briefs."""
+    def read(coordinator: NSUpdateCoordinator) -> Any:
+        brief = (coordinator.disruption_facts or {}).get(key) or {}
+        return brief.get(field)
+    return read
+
+
+def _iso(value: Any) -> Any:
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
+def _works_attrs(coordinator: NSUpdateCoordinator) -> dict[str, Any] | None:
+    brief = (coordinator.disruption_facts or {}).get("next_works")
+    if not brief:
+        return None
+    return {
+        "title": brief.get("title"),
+        "period": brief.get("period"),
+        "start": _iso(brief.get("start")),
+        "end": _iso(brief.get("end")),
+        "alternative_transport": brief.get("alternative_transport"),
+        "summary": brief.get("summary"),
+    }
+
+
+def _current_attrs(coordinator: NSUpdateCoordinator) -> dict[str, Any] | None:
+    facts = coordinator.disruption_facts or {}
+    brief = facts.get("disruption")
+    if not brief:
+        return None
+    return {
+        "title": brief.get("title"),
+        "summary": brief.get("summary"),
+        "disruption_type": brief.get("disruption_type"),
+        "phase": facts.get("phase"),
+        "advices": brief.get("advices") or [],
+    }
 
 
 ROUTE_DISRUPTION_SENSORS: tuple[NSRouteCountDescription, ...] = (
@@ -981,6 +1065,76 @@ ROUTE_DISRUPTION_SENSORS: tuple[NSRouteCountDescription, ...] = (
              if item.get("extra_travel_time")),
             None,
         ),
+    ),
+    # v2.30.0: times and numbers an automation can trigger on.
+    NSRouteCountDescription(
+        key="extra_travel_minutes",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        value_fn=_fact("extra_minutes"),
+    ),
+    NSRouteCountDescription(
+        key="disruption_impact",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_fact("impact"),
+    ),
+    NSRouteCountDescription(
+        key="disruption_phase",
+        entity_registry_enabled_default=False,
+        value_fn=_fact("phase"),
+        attrs_fn=lambda c: {"phase_id": (c.disruption_facts or {}).get("phase_id")},
+    ),
+    NSRouteCountDescription(
+        key="disruption_start",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_registry_enabled_default=False,
+        value_fn=_fact("disruption_start"),
+        attrs_fn=_current_attrs,
+    ),
+    NSRouteCountDescription(
+        key="disruption_expected_end",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=_fact("disruption_expected_end"),
+        attrs_fn=_current_attrs,
+    ),
+    NSRouteCountDescription(
+        key="next_works_start",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=_brief_of("next_works", "start"),
+        attrs_fn=_works_attrs,
+    ),
+    NSRouteCountDescription(
+        key="next_works_end",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_registry_enabled_default=False,
+        value_fn=_brief_of("next_works", "end"),
+        attrs_fn=_works_attrs,
+    ),
+)
+
+
+def _national_of(kind: str) -> Callable[[NSUpdateCoordinator], int]:
+    def count(coordinator: NSUpdateCoordinator) -> int:
+        return sum(1 for item in coordinator.disruptions if item.get("type") == kind)
+    return count
+
+
+#: v2.30.0: the national feed split by kind, one sensor each.
+NATIONAL_DISRUPTION_SENSORS: tuple[NSRouteCountDescription, ...] = (
+    NSRouteCountDescription(
+        key="national_unplanned_disruptions",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_national_of("DISRUPTION"),
+    ),
+    NSRouteCountDescription(
+        key="national_engineering_works",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_national_of("MAINTENANCE"),
+    ),
+    NSRouteCountDescription(
+        key="national_calamities",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_national_of("CALAMITY"),
     ),
 )
 
@@ -1011,3 +1165,8 @@ class NSRouteDisruptionDetailSensor(NSFocusEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         return self.entity_description.value_fn(self.coordinator)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        attrs_fn = self.entity_description.attrs_fn
+        return attrs_fn(self.coordinator) if attrs_fn else None

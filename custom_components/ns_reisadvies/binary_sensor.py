@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.binary_sensor import (
@@ -118,7 +119,43 @@ FOCUS_BINARY_SENSORS: tuple[NSFocusBinaryDescription, ...] = (
         needs_disruptions=True,
         value_fn=lambda c: bool(c.route_disruptions),
     ),
+    # v2.30.0: disruptions measured against the trip you will take,
+    # replacement buses, and engineering works ahead.
+    NSFocusBinaryDescription(
+        key="trip_affected",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        needs_disruptions=True,
+        value_fn=lambda c: (
+            None if not c.focus else bool((c.disruption_facts or {}).get("trip_affected"))
+        ),
+    ),
+    NSFocusBinaryDescription(
+        key="alternative_transport",
+        needs_disruptions=True,
+        value_fn=lambda c: bool((c.disruption_facts or {}).get("alternative_transport")),
+    ),
+    NSFocusBinaryDescription(
+        key="works_this_week",
+        needs_disruptions=True,
+        value_fn=lambda c: bool((c.disruption_facts or {}).get("works_this_week")),
+    ),
 )
+
+
+def _iso(value: Any) -> Any:
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
+def _brief_attrs(brief: dict[str, Any] | None) -> dict[str, Any]:
+    brief = brief or {}
+    return {
+        "title": brief.get("title"),
+        "summary": brief.get("summary"),
+        "disruption_type": brief.get("disruption_type"),
+        "start": _iso(brief.get("start")),
+        "end": _iso(brief.get("end")),
+        "alternative_transport": brief.get("alternative_transport"),
+    }
 
 
 async def async_setup_entry(
@@ -231,6 +268,30 @@ class NSFocusBinarySensor(NSFocusEntity, BinarySensorEntity):
                 "count": len(items),
                 "title": items[0].get("title") if items else None,
                 "summary": items[0].get("summary") if items else None,
+            }
+        facts = self.coordinator.disruption_facts or {}
+        if self._key == "trip_affected":
+            brief = facts.get("trip_affected_by") or {}
+            return {
+                **_brief_attrs(brief),
+                "advices": brief.get("advices") or [],
+                "extra_travel_time": brief.get("extra_travel_time"),
+                "train": focus.get("train") if focus else None,
+            }
+        if self._key == "alternative_transport":
+            now = facts.get("alternative_transport_now") or {}
+            later = facts.get("alternative_transport_next")
+            return {
+                "label": now.get("alternative_transport"),
+                "title": now.get("title"),
+                "next": _brief_attrs(later) if later else None,
+            }
+        if self._key == "works_this_week":
+            works = facts.get("works_this_week") or []
+            return {
+                "count": len(works),
+                "next_start": _iso(works[0].get("start")) if works else None,
+                "works": [_brief_attrs(item) for item in works],
             }
         return None
 

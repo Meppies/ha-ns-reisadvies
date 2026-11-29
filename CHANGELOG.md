@@ -4,6 +4,39 @@ All notable changes to this integration will be documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.30.0] — 2026-11-29
+
+### Added — disruptions you can trigger on
+
+- **My trip affected** (`binary_sensor.<route>_trip_affected`): on when
+  a disruption or engineering work lies on the stations of the trip you
+  will take **and** in the time you travel, with what it is, NS's advice
+  and the extra time as attributes.
+- **Engineering works ahead.** Once an hour the integration also reads
+  the works NS has announced but not started, up to two weeks out:
+  *next works start* and *end* (timestamps) and *works this week*
+  (on when works start within seven days), so a notification the evening
+  before is one template away.
+- **Times and numbers for the disruption now:** when it began, when NS
+  expects it to be over (timestamps), the extra travel time in minutes,
+  NS's impact rating (1–5) and its phase.
+- **Replacement transport** (`binary_sensor.<route>_alternative_transport`):
+  on while NS runs buses on the journey, with the next planned bus
+  service as an attribute.
+- **National counts per kind:** `sensor.ns_unplanned_disruptions`,
+  `sensor.ns_engineering_works`, `sensor.ns_calamities`.
+- **New events** on `event.<route>_journey` and `ns_reisadvies_event`:
+  `disruption_updated`, `works_announced` and `trip_affected`.
+
+The ones to trigger on are enabled; *works end*, *disruption started*
+and *phase* are created disabled.
+
+### Changed
+
+- **Releases ship as `ns_reisadvies.zip`.** The Marketplace installs
+  from that zip, and GitHub counts how often it is downloaded — one
+  total per release, nothing about who. The integration sends nothing.
+
 ## [2.29.0] — 2026-11-29
 
 ### Fixed — robustness after a review

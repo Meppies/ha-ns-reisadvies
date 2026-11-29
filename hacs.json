@@ -4,5 +4,7 @@
   "homeassistant": "2025.3.0",
   "country": [
     "NL"
-  ]
+  ],
+  "zip_release": true,
+  "filename": "ns_reisadvies.zip"
 }

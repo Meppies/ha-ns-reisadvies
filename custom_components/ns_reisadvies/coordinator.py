@@ -40,9 +40,13 @@ from ._dienstkaartje import (
 )
 from ._disruptions import (
     affecting,
+    disruption_change_events,
+    disruption_facts,
     disruption_language,
+    disruption_snapshot,
     parse_disruptions,
     station_keys_of,
+    upcoming,
 )
 from ._filter import (
     apply_train_type_filter,
@@ -91,6 +95,8 @@ from .const import (
     LAST_TRAIN_REFRESH_MINUTES,
     LIVE_GRACE_MINUTES,
     LIVE_LEAD_MINUTES,
+    PLANNED_DISRUPTIONS_CACHE_SECONDS,
+    PLANNED_DISRUPTIONS_DAYS,
     PRORAIL_RAIL_URL,
     SERVICE_DAY_ROLLOVER_HOUR,
     STATIONS_API_URL,
@@ -296,6 +302,13 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         self.watch_disruptions = bool(disruptions)
         self.disruptions: list[dict[str, Any]] = []
         self.route_disruptions: list[dict[str, Any]] = []
+        # v2.30.0: planned engineering works ahead (not started yet) on
+        # this route, and the facts the disruption entities read.
+        self.planned_disruptions: list[dict[str, Any]] = []
+        self.route_planned: list[dict[str, Any]] = []
+        self.disruption_facts: dict[str, Any] = {}
+        self._disruption_snapshot: dict[str, Any] | None = None
+        self._focus_trip: dict[str, Any] | None = None
         # v2.27.0: Dienstkaartje. Off unless the user switches it on,
         # and then only for the people they name: nothing is fetched
         # about anyone else, and a profile is read exactly as its owner
@@ -872,6 +885,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
 
         self.focus = facts
         self.focus_source = source
+        self._focus_trip = trip
         self.focus_live = current_live or {}
         # Forget events for trips that are long gone; one day is plenty.
         if len(self._events_fired) > 500:
@@ -917,6 +931,10 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
             stops = await self.async_journey_stops(str(number)) if position else []
             live = live_facts(stops, position, self.focus, moment)
         self._refresh_focus(trips, moment, live)
+        if self.watch_disruptions:
+            # The focus trip moves on as trains leave, and "is my trip
+            # affected" moves with it; no request, just a recount.
+            self._refresh_route_disruptions(moment)
         self.async_update_listeners()
 
     async def _async_focus_tick(self, now: datetime) -> None:
@@ -975,8 +993,14 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
             self.last_train = summary(last_trip(trips, ends), moment)
         self.async_update_listeners()
 
-    def _refresh_route_disruptions(self) -> None:
-        """Fire for disruptions that started or ended on this route."""
+    def _refresh_route_disruptions(self, now: datetime | None = None) -> None:
+        """Recompute the route's disruption facts and fire what changed.
+
+        Started and ended disruptions (v2.28.0), and since v2.30.0 an
+        updated expected end or phase, newly announced engineering
+        works, and the focus trip becoming affected.
+        """
+        moment = now or datetime.now(UTC)
         for kind, data in disruption_events(
             self._route_disruption_ids, self.route_disruptions,
         ):
@@ -984,6 +1008,24 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         self._route_disruption_ids = {
             str(item.get("id")) for item in self.route_disruptions if item.get("id")
         }
+        departure = self.focus.get("departure")
+        arrival = self.focus.get("arrival")
+        facts = disruption_facts(
+            self.route_disruptions,
+            self.route_planned,
+            self._focus_trip,
+            departure if isinstance(departure, datetime) else None,
+            arrival if isinstance(arrival, datetime) else None,
+            moment,
+        )
+        snapshot = disruption_snapshot(self.route_disruptions, self.route_planned, facts)
+        for kind, data in disruption_change_events(
+            self._disruption_snapshot, snapshot,
+            self.route_disruptions, self.route_planned, facts,
+        ):
+            self._fire(kind, data)
+        self._disruption_snapshot = snapshot
+        self.disruption_facts = facts
 
     # ---- composition (train carriages) ----
 
@@ -1596,13 +1638,23 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                 # stations is on this journey, the ones passed through
                 # along the way included.
                 if self.watch_disruptions:
+                    route_keys = station_keys_of(all_trips)
                     self.disruptions = await self.async_fetch_disruptions()
-                    self.route_disruptions = affecting(
-                        self.disruptions, station_keys_of(all_trips),
+                    self.route_disruptions = affecting(self.disruptions, route_keys)
+                    self.planned_disruptions = upcoming(
+                        await self.async_fetch_planned_disruptions(),
+                        datetime.now(UTC),
+                        PLANNED_DISRUPTIONS_DAYS,
                     )
+                    self.route_planned = [
+                        item for item in affecting(self.planned_disruptions, route_keys)
+                        if item.get("type") != "CALAMITY"
+                    ]
                 else:
                     self.disruptions = []
                     self.route_disruptions = []
+                    self.planned_disruptions = []
+                    self.route_planned = []
 
                 # v2.28.0: the focus trip and its events, and the
                 # disruptions that started or ended on this route.
@@ -1795,6 +1847,52 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                         _LOGGER.debug("Disruptions -> HTTP %s", resp.status)
         except (TimeoutError, aiohttp.ClientError) as err:
             _LOGGER.debug("Disruptions failed: %s", err)
+
+        cache[lang] = {"at": time.monotonic(), "items": items}
+        return items
+
+    async def async_fetch_planned_disruptions(
+        self, language: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Everything NS publishes, planned works ahead included.
+
+        The active feed (``async_fetch_disruptions``) only holds what is
+        happening now. Engineering works are announced well ahead and
+        marked inactive until they start, so this asks without the
+        filter, once an hour, shared like the active feed. Callers pick
+        out what is still to come with ``upcoming``.
+        """
+        if not self.api_key:
+            return []
+        lang = disruption_language(language or self.hass.config.language)
+        bucket = self._shared()
+        cache = bucket.get("_planned_disruptions")
+        if not isinstance(cache, dict):
+            cache = {}
+            bucket["_planned_disruptions"] = cache
+        entry = cache.get(lang)
+        if isinstance(entry, dict):
+            age = time.monotonic() - float(entry.get("at") or 0)
+            if age < PLANNED_DISRUPTIONS_CACHE_SECONDS:
+                fresh: list[dict[str, Any]] = entry.get("items") or []
+                return fresh
+
+        headers = {
+            "Ocp-Apim-Subscription-Key": self.api_key,
+            "Accept-Language": lang,
+        }
+        items: list[dict[str, Any]] = []
+        try:
+            async with asyncio.timeout(30):
+                async with self._session.get(
+                    DISRUPTIONS_API_URL, headers=headers,
+                ) as resp:
+                    if resp.status == 200:
+                        items = parse_disruptions(await resp.json())
+                    else:
+                        _LOGGER.debug("Planned disruptions -> HTTP %s", resp.status)
+        except (TimeoutError, aiohttp.ClientError) as err:
+            _LOGGER.debug("Planned disruptions failed: %s", err)
 
         cache[lang] = {"at": time.monotonic(), "items": items}
         return items

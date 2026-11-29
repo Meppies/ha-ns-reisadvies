@@ -90,6 +90,36 @@
       },
       "last_departure": {
         "default": "mdi:weather-night"
+      },
+      "extra_travel_minutes": {
+        "default": "mdi:timer-sand"
+      },
+      "disruption_impact": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "disruption_phase": {
+        "default": "mdi:progress-wrench"
+      },
+      "disruption_start": {
+        "default": "mdi:clock-alert-outline"
+      },
+      "disruption_expected_end": {
+        "default": "mdi:clock-check-outline"
+      },
+      "next_works_start": {
+        "default": "mdi:calendar-start"
+      },
+      "next_works_end": {
+        "default": "mdi:calendar-end"
+      },
+      "national_unplanned_disruptions": {
+        "default": "mdi:alert-outline"
+      },
+      "national_engineering_works": {
+        "default": "mdi:hammer-wrench"
+      },
+      "national_calamities": {
+        "default": "mdi:alert-octagram"
       }
     },
     "device_tracker": {
@@ -145,6 +175,15 @@
         "state": {
           "on": "mdi:train-car-passenger-variant"
         }
+      },
+      "trip_affected": {
+        "default": "mdi:train-variant"
+      },
+      "alternative_transport": {
+        "default": "mdi:bus-alert"
+      },
+      "works_this_week": {
+        "default": "mdi:calendar-alert"
       }
     },
     "event": {
