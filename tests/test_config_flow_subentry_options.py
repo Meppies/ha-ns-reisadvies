@@ -3,18 +3,19 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.ns_reisadvies.config_flow import (
-    NSReisadviesOptionsFlowHandler, NSRouteSubentryFlowHandler,
+    NSReisadviesOptionsFlowHandler,
 )
 from custom_components.ns_reisadvies.const import (
-    CONF_API_KEY, CONF_FAV_HOURS, CONF_FETCH_COMPOSITION, CONF_FROM_STATION,
-    CONF_LIVE_MAP_REFRESH_SECONDS, CONF_LIVE_TRAIN_MAP, CONF_SCAN_INTERVAL,
-    CONF_TO_STATION, SUBENTRY_TYPE_ROUTE,
+    CONF_API_KEY,
+    CONF_FAV_HOURS,
+    CONF_FETCH_COMPOSITION,
+    CONF_LIVE_MAP_REFRESH_SECONDS,
+    CONF_LIVE_TRAIN_MAP,
+    CONF_SCAN_INTERVAL,
 )
-
 
 # ---- OptionsFlow ----
 

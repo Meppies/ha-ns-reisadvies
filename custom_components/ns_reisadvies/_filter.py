@@ -12,7 +12,7 @@ up a hass fixture.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 
@@ -34,7 +34,7 @@ def parse_iso(value: Any) -> datetime | None:
     except ValueError:
         return None
     if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=timezone.utc)
+        return parsed.replace(tzinfo=UTC)
     return parsed
 
 
@@ -138,7 +138,7 @@ def apply_window_filter(
         if not dep_iso:
             return None
         try:
-            dep = datetime.fromisoformat(str(dep_iso).replace("Z", "+00:00"))
+            dep = datetime.fromisoformat(str(dep_iso))
         except (TypeError, ValueError):
             return None
         if dep.tzinfo is not None and target.tzinfo is None:

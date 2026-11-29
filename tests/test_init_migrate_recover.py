@@ -3,14 +3,14 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
-
 from custom_components.ns_reisadvies import (
-    _recover_subentries_from_storage, async_migrate_entry,
+    _recover_subentries_from_storage,
+    async_migrate_entry,
 )
 from custom_components.ns_reisadvies.const import (
-    CONF_API_KEY, CONF_FROM_STATION, CONF_TO_STATION, DOMAIN,
-    SUBENTRY_TYPE_ROUTE,
+    CONF_API_KEY,
+    CONF_FROM_STATION,
+    CONF_TO_STATION,
 )
 
 

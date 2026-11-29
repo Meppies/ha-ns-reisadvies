@@ -1,7 +1,7 @@
 """The focus trip behind the automation sensors (v2.28.0)."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from custom_components.ns_reisadvies._focus import (
     FOCUS_FAVOURITE,
@@ -15,7 +15,7 @@ from custom_components.ns_reisadvies._focus import (
     trip_window,
 )
 
-NOW = datetime(2026, 11, 21, 8, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 21, 8, 0, tzinfo=UTC)
 
 
 def _at(minutes: int) -> str:

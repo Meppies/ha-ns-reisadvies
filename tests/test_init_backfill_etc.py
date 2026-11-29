@@ -3,17 +3,18 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
-
 from custom_components.ns_reisadvies import (
-    _async_register_card_resource, _async_refresh_rail_cache,
-    _async_update_listener, _backfill_entity_subentries,
+    _async_refresh_rail_cache,
+    _async_register_card_resource,
+    _async_update_listener,
+    _backfill_entity_subentries,
     async_unload_entry,
 )
 from custom_components.ns_reisadvies.const import (
-    CONF_FROM_STATION, CONF_TO_STATION, SUBENTRY_TYPE_ROUTE,
+    CONF_FROM_STATION,
+    CONF_TO_STATION,
+    SUBENTRY_TYPE_ROUTE,
 )
-
 
 # ---- _backfill_entity_subentries -------------------------------------------
 

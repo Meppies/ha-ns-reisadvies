@@ -8,7 +8,7 @@ here is that those switches are obeyed.
 """
 from __future__ import annotations
 
-import asyncio
+from datetime import UTC
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
@@ -57,9 +57,9 @@ def _coord(hass: HomeAssistant, **kw) -> NSUpdateCoordinator:
     coord = NSUpdateCoordinator(hass, **defaults)
     coord._store = MagicMock()
     coord._store.async_save = AsyncMock()
-    hass.data.setdefault(DOMAIN, {}).pop("_dienstkaartje", None)
-    hass.data[DOMAIN].pop("_dienstkaartje_sweep", None)
-    hass.data[DOMAIN].pop("_dk_backoff_until", None)
+    hass.data.setdefault(DOMAIN, {}).setdefault("shared_cache", {}).pop("_dienstkaartje", None)
+    hass.data[DOMAIN].setdefault("shared_cache", {}).pop("_dienstkaartje_sweep", None)
+    hass.data[DOMAIN].setdefault("shared_cache", {}).pop("_dk_backoff_until", None)
     return coord
 
 
@@ -368,7 +368,7 @@ async def test_fetch_leaves_a_private_profile_alone(hass: HomeAssistant) -> None
     coord = _coord(hass)
     coord._session = MagicMock()
     for status in (401, 403, 404):
-        hass.data[DOMAIN].pop("_dienstkaartje", None)
+        hass.data[DOMAIN].setdefault("shared_cache", {}).pop("_dienstkaartje", None)
         coord._session.get = MagicMock(return_value=_resp(status))
         assert await coord.async_fetch_dienstkaartje("machinist_jan") is None
 
@@ -397,14 +397,14 @@ async def test_fetch_keeps_what_it_knew_when_the_site_is_quiet(
     assert await coord.async_fetch_dienstkaartje("machinist_jan") is not None
 
     # Expire the cache, then let the site fail.
-    cache = hass.data[DOMAIN]["_dienstkaartje"]
+    cache = hass.data[DOMAIN]["shared_cache"]["_dienstkaartje"]
     for entry in cache.values():
         entry["at"] = 0.0
     coord._session.get = MagicMock(side_effect=aiohttp.ClientError("down"))
     stale = await coord.async_fetch_dienstkaartje("machinist_jan")
     assert stale is not None and stale["username"] == "machinist_jan"
 
-    coord._session.get = MagicMock(side_effect=asyncio.TimeoutError())
+    coord._session.get = MagicMock(side_effect=TimeoutError())
     assert await coord.async_fetch_dienstkaartje("machinist_jan") is not None
 
 
@@ -501,8 +501,8 @@ async def test_sweep_stays_off_until_it_is_switched_on(hass: HomeAssistant) -> N
 # --------------------------------------------------------------------
 
 def _ns_trips() -> list[dict]:
-    from datetime import datetime, timedelta, timezone
-    soon = datetime.now(timezone.utc) + timedelta(minutes=30)
+    from datetime import datetime, timedelta
+    soon = datetime.now(UTC) + timedelta(minutes=30)
     return [{
         "ctxRecon": "CTX-1",
         "legs": [{

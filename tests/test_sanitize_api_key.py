@@ -42,9 +42,9 @@ def test_strips_ascii_whitespace_ring():
 
 def test_strips_zero_width_space():
     """ZWSP at either end is removed (regression: HA 2026.6.1 401)."""
-    assert sanitize_api_key("​abcdef") == "abcdef"
-    assert sanitize_api_key("abcdef​") == "abcdef"
-    assert sanitize_api_key("​ abcdef ​") == "abcdef"
+    assert sanitize_api_key("\u200babcdef") == "abcdef"
+    assert sanitize_api_key("abcdef\u200b") == "abcdef"
+    assert sanitize_api_key("\u200b abcdef \u200b") == "abcdef"
 
 
 def test_strips_bom():
@@ -84,7 +84,7 @@ def test_strips_mid_string_control_characters():
 
 def test_combination_of_invisible_characters():
     """Realistic worst-case: ZWSP at start, NBSP in middle, BOM at end."""
-    pasted = "​" + "abcd" + " " + "efgh" + "﻿"
+    pasted = "\u200b" + "abcd" + " " + "efgh" + "﻿"
     # NBSP is inside the string, so the leading/trailing strips leave it
     # in place — but our ASCII-control filter only removes ord < 0x20,
     # so the NBSP at U+00A0 still survives mid-string. That's intentional:
@@ -93,7 +93,7 @@ def test_combination_of_invisible_characters():
     # surface it as 401 than to silently rewrite the user's input. The
     # only thing we guarantee is the leading/trailing ring is clean.
     cleaned = sanitize_api_key(pasted)
-    assert not cleaned.startswith("​")
+    assert not cleaned.startswith("\u200b")
     assert not cleaned.endswith("﻿")
     assert cleaned.startswith("abcd")
     assert cleaned.endswith("efgh")
@@ -101,7 +101,7 @@ def test_combination_of_invisible_characters():
 
 def test_empty_after_stripping_returns_empty_string():
     """An input consisting solely of whitespace + invisibles becomes ``""``."""
-    assert sanitize_api_key("​  \t\n") == ""
+    assert sanitize_api_key("\u200b  \t\n") == ""
 
 
 def test_long_realistic_key_unchanged():

@@ -3,12 +3,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import aiohttp
-import pytest
-from homeassistant.core import HomeAssistant
-
 from custom_components.ns_reisadvies.coordinator import NSUpdateCoordinator
-import asyncio
+
 
 async def _run_ws(handler, hass, conn, msg):
     """Invoke a @async_response WS handler and await its scheduled coroutine."""
@@ -178,7 +174,7 @@ async def test_register_card_resource_creates_when_missing():
 
 
 async def test_register_card_resource_updates_when_url_changed():
-    from custom_components.ns_reisadvies import _async_register_card_resource, CARD_URL
+    from custom_components.ns_reisadvies import CARD_URL, _async_register_card_resource
     resources = MagicMock(); resources.loaded = False
     resources.async_load = AsyncMock()
     existing = {"id": "abc", "url": f"{CARD_URL}?v=old", "type": "module"}

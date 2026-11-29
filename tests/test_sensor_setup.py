@@ -1,13 +1,15 @@
 """Cover sensor.async_setup_entry by direct invocation with mocked hass/entry."""
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 from homeassistant.exceptions import ConfigEntryNotReady
 
 from custom_components.ns_reisadvies.const import (
-    CONF_FROM_STATION, CONF_TO_STATION, SUBENTRY_TYPE_ROUTE,
+    CONF_FROM_STATION,
+    CONF_TO_STATION,
+    SUBENTRY_TYPE_ROUTE,
 )
 from custom_components.ns_reisadvies.sensor import async_setup_entry
 
@@ -19,12 +21,14 @@ async def test_sensor_setup_raises_not_ready_without_runtime():
         await async_setup_entry(hass, entry, add_entities)
 
 
-async def test_sensor_setup_raises_not_ready_when_no_coordinators():
+async def test_sensor_setup_tolerates_a_route_less_hub():
+    """A hub with zero routes sets up empty instead of retry-looping."""
     hass = MagicMock()
     runtime = MagicMock(); runtime.coordinators = {}
     entry = MagicMock(); entry.runtime_data = runtime
-    with pytest.raises(ConfigEntryNotReady):
-        await async_setup_entry(hass, entry, MagicMock())
+    add_entities = MagicMock()
+    assert await async_setup_entry(hass, entry, add_entities) is True
+    add_entities.assert_not_called()
 
 
 async def test_sensor_setup_skips_non_route_subentries():

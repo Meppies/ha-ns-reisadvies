@@ -11,18 +11,31 @@ rules:
   action-setup:
     status: exempt
     comment: >-
-      The two services this integration exposes (`track_trip`,
-      `untrack_trip`) are entity-services registered in the sensor
+      The domain service `refresh_rail_cache` is registered during the
+      hub's `async_setup_entry` (before entities are forwarded) and
+      removed again when the entry unloads. The two entity-services
+      (`track_trip`, `untrack_trip`) are registered in the sensor
       platform's `async_setup_entry`. The rule's intent (services live
-      at integration boot, not per-entity) is satisfied because the
-      services are registered once for the platform.
+      at integration boot, not per-entity) is satisfied.
   appropriate-polling: done
-  brands: done
+  brands:
+    status: todo
+    comment: >-
+      The brand is NOT in home-assistant/brands yet (verified via the
+      GitHub API on 2026-11-29: no `ns_reisadvies` entry). The assets
+      are prepared in `brand/` at the repo root (icon.png + icon@2x.png)
+      and ready to be submitted there as a PR.
   common-modules: done
   config-flow-test-coverage: done
   config-flow: done
   data_description: done
-  dependency-transparency: done
+  dependency-transparency:
+    status: done
+    comment: >-
+      `requirements` is empty and correct: the integration ships no
+      third-party dependencies. (Until 2.29.0 it imported
+      `async_timeout`, which Home Assistant no longer ships on 2026.x —
+      that import was replaced with the stdlib `asyncio.timeout`.)
   docs-actions: done
   docs-high-level-description: done
   docs-installation-instructions: done
@@ -35,7 +48,16 @@ rules:
       hooks, no custom event-subscription work needed.
   entity-unique-id: done
   has-entity-name: done
-  runtime-data: done
+  runtime-data:
+    status: done
+    comment: >-
+      All per-entry state lives on `entry.runtime_data` (`NSRuntimeData`).
+      The only `hass.data[DOMAIN]` users left are (a) process-lifetime
+      registrations that must survive a reload (WebSocket commands,
+      static path, Lovelace resource) and (b) the train-level fetch
+      caches in the `shared_cache` sub-bucket, which `async_unload_entry`
+      drops so a reload never serves stale vehicles/journeys/disruptions
+      data. Every timer is cancelled via `entry.async_on_unload`.
   test-before-configure: done
   test-before-setup:
     status: exempt

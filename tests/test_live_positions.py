@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
@@ -31,7 +31,7 @@ from custom_components.ns_reisadvies.const import (
 )
 from custom_components.ns_reisadvies.coordinator import NSUpdateCoordinator
 
-NOW = datetime(2026, 11, 19, 21, 45, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 19, 21, 45, tzinfo=UTC)
 
 
 def _resp(status, payload=None):
@@ -332,7 +332,7 @@ async def test_vehicles_use_a_cache_another_tick_filled(
 ) -> None:
     """Two ticks at once: the one that waited takes what the other got."""
     coord = _coord(hass)
-    bucket = hass.data.setdefault(DOMAIN, {})
+    bucket = hass.data.setdefault(DOMAIN, {}).setdefault("shared_cache", {})
     lock = bucket["_vehicles_lock"] = asyncio.Lock()
     coord._session = MagicMock()
     coord._session.get = MagicMock(
@@ -350,7 +350,7 @@ async def test_vehicles_use_a_cache_another_tick_filled(
 
 async def test_vehicles_ignore_a_stale_cache(hass: HomeAssistant) -> None:
     coord = _coord(hass)
-    bucket = hass.data.setdefault(DOMAIN, {})
+    bucket = hass.data.setdefault(DOMAIN, {}).setdefault("shared_cache", {})
     bucket["_vehicles"] = {"at": 0.0, "by_ride": {"old": {}}}
     coord._session = MagicMock()
     coord._session.get = MagicMock(
@@ -416,7 +416,7 @@ async def test_journey_stops_tolerate_a_missing_endpoint(
 
     coord = _coord(hass)
     coord._session = MagicMock()
-    coord._session.get = MagicMock(side_effect=asyncio.TimeoutError())
+    coord._session.get = MagicMock(side_effect=TimeoutError())
     assert await coord.async_journey_stops("1826") == []
 
 
@@ -424,7 +424,7 @@ async def test_journey_cache_forgets_trains_nobody_asks_about(
     hass: HomeAssistant,
 ) -> None:
     coord = _coord(hass)
-    cache = hass.data.setdefault(DOMAIN, {}).setdefault("_journeys", {})
+    cache = hass.data.setdefault(DOMAIN, {}).setdefault("shared_cache", {}).setdefault("_journeys", {})
     # Far enough in the past to be stale whatever the clock reads: a
     # literal 0.0 only looks old on a machine that has been up for a
     # while, which made this pass here and fail on a fresh CI runner.
@@ -481,7 +481,7 @@ async def test_arcgis_goes_quiet_after_repeated_errors(
 ) -> None:
     """The feed answers "Error invoking service" inside an HTTP 200."""
     coord = _coord(hass)
-    bucket = hass.data.setdefault(DOMAIN, {})
+    bucket = hass.data.setdefault(DOMAIN, {}).setdefault("shared_cache", {})
     coord._session = MagicMock()
     broken = {"error": {"code": 500, "message": "Error invoking service"}}
     coord._session.get = MagicMock(return_value=_resp(200, broken))
@@ -500,7 +500,7 @@ async def test_arcgis_failure_count_resets_on_a_good_answer(
     hass: HomeAssistant,
 ) -> None:
     coord = _coord(hass)
-    bucket = hass.data.setdefault(DOMAIN, {})
+    bucket = hass.data.setdefault(DOMAIN, {}).setdefault("shared_cache", {})
     coord._session = MagicMock()
     coord._session.get = MagicMock(side_effect=[
         _resp(500),
@@ -519,7 +519,7 @@ async def test_arcgis_network_error_counts_as_a_failure(
     hass: HomeAssistant,
 ) -> None:
     coord = _coord(hass)
-    bucket = hass.data.setdefault(DOMAIN, {})
+    bucket = hass.data.setdefault(DOMAIN, {}).setdefault("shared_cache", {})
     coord._session = MagicMock()
     coord._session.get = MagicMock(side_effect=aiohttp.ClientError("down"))
     assert await coord.async_fetch_arcgis_position("1825") is None

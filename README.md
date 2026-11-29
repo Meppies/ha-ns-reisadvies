@@ -1006,8 +1006,10 @@ in the integration root and is kept honest as work progresses
 
 - Issues / feature requests:
   <https://github.com/Meppies/ha-ns-reisadvies/issues>
-- Brand assets live in
-  [home-assistant/brands](https://github.com/home-assistant/brands).
+- Brand assets are prepared in this repository under `brand/`
+  (core's `icon.png` + `icon@2x.png` layout) and are ready to be
+  submitted to [home-assistant/brands](https://github.com/home-assistant/brands)
+  as a PR — the domain is not listed there yet.
 - Tests run with `pytest tests/` from the repo root (requires
   `homeassistant`, `pytest`, `pytest-asyncio`, `pytest-homeassistant-custom-component`).
 

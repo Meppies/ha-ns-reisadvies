@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
-from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.ns_reisadvies.config_flow import NSReisadviesConfigFlow
 from custom_components.ns_reisadvies.const import (
-    CONF_API_KEY, CONF_FROM_STATION, CONF_TO_STATION, DOMAIN,
+    CONF_API_KEY,
+    CONF_FROM_STATION,
+    CONF_TO_STATION,
 )
 
 

@@ -8,7 +8,6 @@ from custom_components.ns_reisadvies._filter import (
     compute_target_datetime,
 )
 
-
 # ---- compute_target_datetime ------------------------------------------------
 
 

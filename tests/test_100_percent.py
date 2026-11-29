@@ -3,16 +3,11 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import aiohttp
-import pytest
-from homeassistant.core import HomeAssistant
-
 from custom_components.ns_reisadvies import (
-    _async_register_static_paths, async_setup_entry,
+    _async_register_static_paths,
 )
 from custom_components.ns_reisadvies.const import DOMAIN
 from custom_components.ns_reisadvies.coordinator import NSUpdateCoordinator
-
 
 # ---- _async_register_static_paths ----------------------------------------
 
@@ -90,7 +85,6 @@ def _coord(hass, **kw):
 
 async def test_composition_first_failure_warns_then_subsequent_failure_debug(hass):
     """One warning, multiple debug for further failures (line 246)."""
-    import logging
     coord = _coord(hass)
     coord._session = MagicMock()
     coord._session.get = MagicMock(return_value=_resp(503))
@@ -111,7 +105,7 @@ async def test_update_data_tracked_trip_skip_branch(hass):
         _resp(200, {"trips": []}),
         _resp(500),
     ])
-    out = await coord._async_update_data()
+    await coord._async_update_data()
     assert "FAV1" in coord.tracked_trips  # Still kept
 
 

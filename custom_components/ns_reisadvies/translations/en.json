@@ -234,7 +234,6 @@
       "message": "ctx_recon must be a non-empty string."
     }
   },
-  "issues": {},
   "entity": {
     "sensor": {
       "trips": {

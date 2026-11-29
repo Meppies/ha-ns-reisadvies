@@ -10,7 +10,6 @@ import time
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
-import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 

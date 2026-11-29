@@ -6,7 +6,6 @@ the card — the station list it completes on, and the search itself.
 """
 from __future__ import annotations
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
@@ -199,7 +198,7 @@ async def test_search_names_what_went_wrong(
 async def test_search_survives_a_silent_ns(hass: HomeAssistant) -> None:
     coord = _coord(hass)
     coord._session = MagicMock()
-    coord._session.get = MagicMock(side_effect=asyncio.TimeoutError())
+    coord._session.get = MagicMock(side_effect=TimeoutError())
     assert await coord.async_search_trips("A", "B") == ([], "unavailable")
 
     coord._session.get = MagicMock(side_effect=aiohttp.ClientError("down"))

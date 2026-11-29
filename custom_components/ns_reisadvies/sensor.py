@@ -49,8 +49,11 @@ from homeassistant.helpers import entity_platform
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.util import dt as dt_util, slugify
+from homeassistant.util import dt as dt_util
+from homeassistant.util import slugify
 
+from ._departure import next_departure, summary_line
+from ._dienstkaartje import current_leg, trains_of
 from .const import (
     CONF_FROM_STATION,
     CONF_ROUTE_NAME,
@@ -58,8 +61,6 @@ from .const import (
     DOMAIN,
     SUBENTRY_TYPE_ROUTE,
 )
-from ._departure import next_departure, summary_line
-from ._dienstkaartje import current_leg, trains_of
 from .coordinator import NSUpdateCoordinator
 from .route_entity import NSFocusEntity
 from .types import NSConfigEntry
@@ -82,8 +83,15 @@ async def async_setup_entry(
 ) -> bool:
     """Set up sensors for every route subentry under the hub."""
     runtime = getattr(entry, "runtime_data", None)
-    if runtime is None or not runtime.coordinators:
+    if runtime is None:
         raise ConfigEntryNotReady("Waiting for NS Reisadvies hub")
+    if not runtime.coordinators:
+        # An empty coordinator list is NOT a failure here: a hub whose user
+        # removed every route is a legitimate state — the other platforms
+        # treat it that way too. Raising ConfigEntryNotReady would keep the
+        # whole hub in a setup-retry loop (and take its options and services
+        # out of the UI with it); a route-less hub simply has no sensors.
+        return True
 
     # Group sensors by subentry so we can pass config_subentry_id per add call
     by_subentry: dict[str, list[SensorEntity]] = {}
@@ -259,7 +267,7 @@ class NSReisadviesSensor(CoordinatorEntity[NSUpdateCoordinator], SensorEntity):
         # DeviceInfo per route. The device name doubles as the entity
         # friendly name (because _attr_name = None + has_entity_name).
         device_name = (
-            route_name if route_name else f"{from_station} → {to_station}"
+            route_name or f"{from_station} → {to_station}"
         )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, unique_id)},
@@ -821,13 +829,13 @@ FOCUS_SENSORS: tuple[NSFocusSensorDescription, ...] = (
     NSFocusSensorDescription(
         key="next_station",
         live=True,
-        value_fn=lambda _f, l: l.get("next_station"),
+        value_fn=lambda _f, live: live.get("next_station"),
     ),
     NSFocusSensorDescription(
         key="current_station",
         live=True,
         entity_registry_enabled_default=False,
-        value_fn=lambda _f, l: l.get("current_station"),
+        value_fn=lambda _f, live: live.get("current_station"),
     ),
     NSFocusSensorDescription(
         key="speed",
@@ -836,21 +844,21 @@ FOCUS_SENSORS: tuple[NSFocusSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_HOUR,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=0,
-        value_fn=lambda _f, l: l.get("speed"),
+        value_fn=lambda _f, live: live.get("speed"),
     ),
     NSFocusSensorDescription(
         key="heading",
         live=True,
         native_unit_of_measurement=DEGREE,
         entity_registry_enabled_default=False,
-        value_fn=lambda _f, l: l.get("heading"),
+        value_fn=lambda _f, live: live.get("heading"),
     ),
     NSFocusSensorDescription(
         key="progress",
         live=True,
         native_unit_of_measurement=PERCENTAGE,
         suggested_display_precision=0,
-        value_fn=lambda _f, l: l.get("progress"),
+        value_fn=lambda _f, live: live.get("progress"),
     ),
     NSFocusSensorDescription(
         key="remaining_distance",
@@ -859,7 +867,7 @@ FOCUS_SENSORS: tuple[NSFocusSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfLength.KILOMETERS,
         suggested_display_precision=1,
         entity_registry_enabled_default=False,
-        value_fn=lambda _f, l: l.get("remaining_km"),
+        value_fn=lambda _f, live: live.get("remaining_km"),
     ),
 )
 

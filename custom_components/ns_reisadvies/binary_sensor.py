@@ -18,6 +18,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntityDescription,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -128,8 +129,12 @@ async def async_setup_entry(
 ) -> bool:
     """One set per route, and one national calamity sensor."""
     runtime = getattr(entry, "runtime_data", None)
-    if runtime is None or not runtime.coordinators:
-        return False
+    if runtime is None:
+        raise ConfigEntryNotReady("Waiting for NS Reisadvies hub")
+    if not runtime.coordinators:
+        # Route-less hub (user removed every route) — a valid empty
+        # state, matching the sensor platform. Not a setup failure.
+        return True
 
     for subentry_id, subentry in (entry.subentries or {}).items():
         if subentry.subentry_type != SUBENTRY_TYPE_ROUTE:

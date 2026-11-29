@@ -9,8 +9,7 @@ returned on 2026-11-20.
 """
 from __future__ import annotations
 
-import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
@@ -323,7 +322,7 @@ def test_only_a_dutch_reader_gets_dutch() -> None:
 async def test_fetch_asks_in_the_language_it_was_given(
     hass: HomeAssistant,
 ) -> None:
-    hass.data.setdefault(DOMAIN, {}).pop("_disruptions", None)
+    hass.data.setdefault(DOMAIN, {}).setdefault("shared_cache", {}).pop("_disruptions", None)
     coord = _coord(hass)
     coord._session = MagicMock()
     coord._session.get = MagicMock(return_value=_resp(200, [DISRUPTION]))
@@ -349,7 +348,7 @@ async def test_fetch_asks_in_the_language_it_was_given(
 async def test_fetch_falls_back_to_the_installation_language(
     hass: HomeAssistant,
 ) -> None:
-    hass.data.setdefault(DOMAIN, {}).pop("_disruptions", None)
+    hass.data.setdefault(DOMAIN, {}).setdefault("shared_cache", {}).pop("_disruptions", None)
     hass.config.language = "nl"
     coord = _coord(hass)
     coord._session = MagicMock()
@@ -359,18 +358,18 @@ async def test_fetch_falls_back_to_the_installation_language(
 
 
 async def test_fetch_survives_a_bad_answer(hass: HomeAssistant) -> None:
-    hass.data.setdefault(DOMAIN, {}).pop("_disruptions", None)
+    hass.data.setdefault(DOMAIN, {}).setdefault("shared_cache", {}).pop("_disruptions", None)
     coord = _coord(hass)
     coord._session = MagicMock()
     coord._session.get = MagicMock(return_value=_resp(503))
     assert await coord.async_fetch_disruptions() == []
 
-    hass.data[DOMAIN].pop("_disruptions", None)
+    hass.data[DOMAIN].setdefault("shared_cache", {}).pop("_disruptions", None)
     coord._session.get = MagicMock(side_effect=aiohttp.ClientError("down"))
     assert await coord.async_fetch_disruptions() == []
 
-    hass.data[DOMAIN].pop("_disruptions", None)
-    coord._session.get = MagicMock(side_effect=asyncio.TimeoutError())
+    hass.data[DOMAIN].setdefault("shared_cache", {}).pop("_disruptions", None)
+    coord._session.get = MagicMock(side_effect=TimeoutError())
     assert await coord.async_fetch_disruptions() == []
 
 
@@ -380,7 +379,7 @@ def _clean_trips() -> list[dict]:
     Timed from now, because a trip that has already left is dropped
     before the disruptions are matched against it.
     """
-    soon = datetime.now(timezone.utc) + timedelta(minutes=30)
+    soon = datetime.now(UTC) + timedelta(minutes=30)
     later = soon + timedelta(minutes=30)
     return [{
         "ctxRecon": "CTX-1",
