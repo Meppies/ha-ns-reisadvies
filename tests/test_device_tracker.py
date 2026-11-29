@@ -10,10 +10,8 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
 from homeassistant.components.device_tracker import SourceType
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -194,10 +192,18 @@ async def test_added_to_hass_subscribes_to_position_updates(
 
 async def test_setup_entry_requires_runtime_and_option(hass: HomeAssistant) -> None:
     entry = SimpleNamespace(runtime_data=None, subentries={}, entry_id="e1")
-    # No runtime yet → wait for the hub; a runtime without routes would
-    # set up empty (valid route-less hub). Both handled in v2.29.0.
-    with pytest.raises(ConfigEntryNotReady):
-        await async_setup_entry(hass, entry, lambda *_a, **_k: None)
+    # No runtime, or a runtime without routes (a valid route-less hub):
+    # the platform sets up empty and never raises ConfigEntryNotReady,
+    # which Home Assistant does not retry from a forwarded platform.
+    added_none: list = []
+    assert await async_setup_entry(hass, entry, lambda e, **_k: added_none.extend(e)) is True
+    entry_no_routes = SimpleNamespace(
+        runtime_data=SimpleNamespace(coordinators={}), subentries={}, entry_id="e1",
+    )
+    assert await async_setup_entry(
+        hass, entry_no_routes, lambda e, **_k: added_none.extend(e)
+    ) is True
+    assert added_none == []
 
     coord = _coord(hass, track_favourites=False)
     runtime = SimpleNamespace(coordinators={"sub1": coord})

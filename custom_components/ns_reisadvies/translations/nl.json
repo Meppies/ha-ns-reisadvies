@@ -232,6 +232,9 @@
     },
     "empty_ctx_recon": {
       "message": "ctx_recon moet een niet-lege tekst zijn."
+    },
+    "no_route_loaded": {
+      "message": "Er is geen route van NS Reisadvies geladen. Voeg een route toe (of wacht tot de integratie geladen is) en probeer het opnieuw."
     }
   },
   "entity": {

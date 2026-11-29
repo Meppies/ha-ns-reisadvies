@@ -27,7 +27,6 @@ from typing import Any
 
 from homeassistant.components.device_tracker import SourceType, TrackerEntity
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -81,11 +80,12 @@ async def async_setup_entry(
 ) -> bool:
     """Set up one favourite tracker per route subentry under the hub."""
     runtime = getattr(entry, "runtime_data", None)
-    if runtime is None:
-        raise ConfigEntryNotReady("Waiting for NS Reisadvies hub")
-    if not runtime.coordinators:
-        # Route-less hub (user removed every route) — a valid empty
-        # state, matching the sensor platform. Not a setup failure.
+    if runtime is None or not runtime.coordinators:
+        # The hub sets runtime_data before it forwards the platforms, so
+        # a missing runtime cannot happen; a hub whose routes were all
+        # removed is a valid empty state. ConfigEntryNotReady is not an
+        # option here: Home Assistant does not retry it when a forwarded
+        # platform raises it, it only logs an error.
         return True
 
     _async_drop_legacy_entities(hass, entry)

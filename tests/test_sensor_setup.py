@@ -4,7 +4,6 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from homeassistant.exceptions import ConfigEntryNotReady
 
 from custom_components.ns_reisadvies.const import (
     CONF_FROM_STATION,
@@ -14,11 +13,12 @@ from custom_components.ns_reisadvies.const import (
 from custom_components.ns_reisadvies.sensor import async_setup_entry
 
 
-async def test_sensor_setup_raises_not_ready_without_runtime():
+async def test_sensor_setup_without_runtime_sets_up_empty():
+    """Never ConfigEntryNotReady: a forwarded platform raising it is not retried."""
     hass = MagicMock(); entry = MagicMock(); entry.runtime_data = None
     add_entities = MagicMock()
-    with pytest.raises(ConfigEntryNotReady):
-        await async_setup_entry(hass, entry, add_entities)
+    assert await async_setup_entry(hass, entry, add_entities) is True
+    add_entities.assert_not_called()
 
 
 async def test_sensor_setup_tolerates_a_route_less_hub():

@@ -10,9 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryNotReady
 
 from custom_components.ns_reisadvies import binary_sensor as bs_platform
 from custom_components.ns_reisadvies import event as event_platform
@@ -541,20 +539,21 @@ async def test_setups_survive_an_old_home_assistant(hass: HomeAssistant) -> None
     assert len(added) == 3
 
 
-async def test_setups_wait_for_the_hub_then_tolerate_no_routes(
+async def test_setups_tolerate_no_runtime_and_no_routes(
     hass: HomeAssistant,
 ) -> None:
-    """No runtime yet → wait; runtime without routes → set up empty.
+    """No runtime or no routes → the platform sets up empty.
 
-    A hub whose user removed every route is a legitimate state (v2.29.0);
-    the platforms set up empty instead of failing or retrying forever.
+    A hub whose user removed every route is a legitimate state (v2.29.0).
+    ConfigEntryNotReady is never raised: Home Assistant does not retry it
+    from a forwarded platform, it only logs an error.
     """
     entry = MagicMock()
     entry.runtime_data = None
-    with pytest.raises(ConfigEntryNotReady):
-        await bs_platform.async_setup_entry(hass, entry, MagicMock())
-    with pytest.raises(ConfigEntryNotReady):
-        await event_platform.async_setup_entry(hass, entry, MagicMock())
+    add = MagicMock()
+    assert await bs_platform.async_setup_entry(hass, entry, add) is True
+    assert await event_platform.async_setup_entry(hass, entry, add) is True
+    add.assert_not_called()
 
     entry.runtime_data = MagicMock()
     entry.runtime_data.coordinators = {}

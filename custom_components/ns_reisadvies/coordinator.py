@@ -435,22 +435,23 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
 
     async def async_load_tracked(self) -> None:
         """Load the tracked-trips dict from disk."""
-        if self._store_key != self._legacy_store_key and not self._store.path.exists():
-            # First boot after this route got a custom name: inherit the
-            # favourites that were stored under the shared nameless key.
+        data = await self._store.async_load()
+        if data is None and self._store_key != self._legacy_store_key:
+            # First start of a named route since 2.29.0: inherit the
+            # favourites it shared with every other route between the
+            # same stations under the old, nameless key. The old file is
+            # left alone, so an unnamed route on that pair keeps its own.
             legacy: Store[dict[str, Any]] = Store(
                 self.hass, STORAGE_VERSION, self._legacy_store_key
             )
-            if legacy.path.exists():
-                old = await legacy.async_load()
-                if old is not None:
-                    await self._store.async_save(old)
-                    _LOGGER.info(
-                        "Migrated favourites for %s → %s (%s) to the"
-                        " route-specific store file",
-                        self.from_station, self.to_station, self.route_name,
-                    )
-        data = await self._store.async_load()
+            data = await legacy.async_load()
+            if data is not None:
+                await self._store.async_save(data)
+                _LOGGER.info(
+                    "Copied favourites for %s → %s (%s) to the"
+                    " route's own store file",
+                    self.from_station, self.to_station, self.route_name,
+                )
         if isinstance(data, dict):
             # Backwards compatibility: an older version persisted a list.
             if isinstance(data.get("trips"), list):

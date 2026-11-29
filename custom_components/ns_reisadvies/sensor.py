@@ -41,7 +41,6 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import (
-    ConfigEntryNotReady,
     ServiceValidationError,
 )
 from homeassistant.helpers import config_validation as cv
@@ -83,14 +82,12 @@ async def async_setup_entry(
 ) -> bool:
     """Set up sensors for every route subentry under the hub."""
     runtime = getattr(entry, "runtime_data", None)
-    if runtime is None:
-        raise ConfigEntryNotReady("Waiting for NS Reisadvies hub")
-    if not runtime.coordinators:
-        # An empty coordinator list is NOT a failure here: a hub whose user
-        # removed every route is a legitimate state — the other platforms
-        # treat it that way too. Raising ConfigEntryNotReady would keep the
-        # whole hub in a setup-retry loop (and take its options and services
-        # out of the UI with it); a route-less hub simply has no sensors.
+    if runtime is None or not runtime.coordinators:
+        # The hub sets runtime_data before it forwards the platforms, so
+        # a missing runtime cannot happen; a hub whose routes were all
+        # removed is a valid empty state. ConfigEntryNotReady is not an
+        # option here: Home Assistant does not retry it when a forwarded
+        # platform raises it, it only logs an error.
         return True
 
     # Group sensors by subentry so we can pass config_subentry_id per add call

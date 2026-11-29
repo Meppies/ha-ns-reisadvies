@@ -11,20 +11,21 @@ rules:
   action-setup:
     status: exempt
     comment: >-
-      The domain service `refresh_rail_cache` is registered during the
-      hub's `async_setup_entry` (before entities are forwarded) and
-      removed again when the entry unloads. The two entity-services
-      (`track_trip`, `untrack_trip`) are registered in the sensor
-      platform's `async_setup_entry`. The rule's intent (services live
-      at integration boot, not per-entity) is satisfied.
+      The domain action `refresh_rail_cache` is registered in
+      `async_setup`, so it exists whether or not the hub is loaded, and
+      raises a translated ServiceValidationError when no route is
+      loaded. The two entity actions (`track_trip`, `untrack_trip`) are
+      still registered in the sensor platform's `async_setup_entry`,
+      which is why the rule stays exempt rather than done.
   appropriate-polling: done
   brands:
-    status: todo
+    status: done
     comment: >-
-      The brand is NOT in home-assistant/brands yet (verified via the
-      GitHub API on 2026-11-29: no `ns_reisadvies` entry). The assets
-      are prepared in `brand/` at the repo root (icon.png + icon@2x.png)
-      and ready to be submitted there as a PR.
+      The brand ships with the integration in
+      `custom_components/ns_reisadvies/brand/` (icon.png + icon@2x.png),
+      the location Home Assistant and the HACS validation read for a
+      custom integration. It is not in home-assistant/brands (checked
+      2026-11-29); that repository is only needed for core integrations.
   common-modules: done
   config-flow-test-coverage: done
   config-flow: done

@@ -199,9 +199,18 @@ async def test_periodic_rail_refresh_closure_invokes_refresh(hass):
          patch("custom_components.ns_reisadvies.os.path.isdir", return_value=False), \
          patch("custom_components.ns_reisadvies.websocket_api.async_register_command"):
         await async_setup_entry(fake_hass, entry)
-    # Invoke the captured periodic-refresh closure to cover its body.
+    # Invoke the captured periodic-refresh closure: it resolves the
+    # coordinator at call time (v2.29.0) and refreshes through it.
     assert "fn" in captured
-    await captured["fn"](None)
+    with patch("custom_components.ns_reisadvies._any_coordinator", return_value=coord), \
+         patch("custom_components.ns_reisadvies._async_refresh_rail_cache", new=AsyncMock()) as refresh:
+        await captured["fn"](None)
+    refresh.assert_awaited_once_with(fake_hass, coord)
+    # Without a loaded route there is nothing to refresh through.
+    with patch("custom_components.ns_reisadvies._any_coordinator", return_value=None), \
+         patch("custom_components.ns_reisadvies._async_refresh_rail_cache", new=AsyncMock()) as refresh:
+        await captured["fn"](None)
+    refresh.assert_not_awaited()
 
 
 async def test_async_setup_entry_skips_non_route_subentry(hass):

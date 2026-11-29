@@ -30,8 +30,11 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from ._dienstkaartje import on_train
@@ -134,6 +137,8 @@ PLATFORMS = [
     Platform.DEVICE_TRACKER,
 ]
 CARD_URL = "/ns_reisadvies/ns-reisadvies-card.js"
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
 RAIL_FILE = "rail.geojson"
 RAIL_REFRESH_INTERVAL = timedelta(days=7)
 RAIL_MAX_AGE_SECONDS = 7 * 24 * 3600
@@ -287,6 +292,33 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 # ---------------------------------------------------------------------------
 # Setup / unload.
 # ---------------------------------------------------------------------------
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the integration's own action once, when it starts.
+
+    ``refresh_rail_cache`` force-rebuilds the cached ProRail rail
+    network (the live map draws straight lines without it). It lives
+    here rather than in ``async_setup_entry`` (quality-scale rule
+    ``action-setup``), so it exists while the hub is not loaded and
+    an automation that calls it gets a clear error instead of an
+    unknown action.
+    """
+
+    async def _service_refresh_rail_cache(_call: ServiceCall) -> None:
+        coord = _any_coordinator(hass)
+        if coord is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="no_route_loaded",
+            )
+        _LOGGER.info("NS Reisadvies: manual rail cache refresh requested")
+        await _async_refresh_rail_cache(hass, coord, force=True)
+
+    hass.services.async_register(
+        DOMAIN, "refresh_rail_cache", _service_refresh_rail_cache,
+    )
+    return True
 
 
 async def _recover_subentries_from_storage(
@@ -533,27 +565,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: NSConfigEntry) -> bool:
         )
     )
 
-    # Manual trigger so the user (or an automation) can force a
-    # rebuild without restarting HA. Registered on every hub setup and
-    # removed again on unload, so a reload never leaves a stale
-    # handler (or a duplicate registration) behind.
-    async def _service_refresh_rail_cache(_call: ServiceCall) -> None:  # pragma: no cover
-        _LOGGER.info("NS Reisadvies: manual rail cache refresh requested")
-        coord = _any_coordinator(hass)
-        if coord is None:
-            _LOGGER.warning(
-                "NS Reisadvies: no route coordinator loaded — "
-                "add a route before refreshing the rail cache"
-            )
-            return
-        await _async_refresh_rail_cache(hass, coord, force=True)
-
-    hass.services.async_register(
-        DOMAIN, "refresh_rail_cache", _service_refresh_rail_cache,
-    )
-    entry.async_on_unload(
-        lambda: hass.services.async_remove(DOMAIN, "refresh_rail_cache")
-    )
+    # The manual `refresh_rail_cache` action is registered once in
+    # `async_setup`, so it exists whether or not the hub is loaded.
 
     # v2.18.0: start the favourite position tracking. Each coordinator
     # schedules its own interval and cancels it when the entry unloads,
@@ -1270,17 +1283,22 @@ async def async_unload_entry(hass: HomeAssistant, entry: NSConfigEntry) -> bool:
     HA clears ``entry.runtime_data`` automatically once the unload
     completes, and every timer this entry started is registered through
     ``entry.async_on_unload`` (coordinator focus ticks, the rail-cache
-    schedule, the refresh service, favourite tracking), so the unload is
+    schedule, favourite tracking), so the unload is
     complete without further work here. The hub-wide registrations that
     were registered for the lifetime of the HA process — WebSocket
     commands, the static path and the Lovelace resource — are
     deliberately kept: ``websocket_api.async_register_command`` rejects
     duplicates, so tearing them down would make the next setup fail.
     """
+    unload_ok: bool = await hass.config_entries.async_unload_platforms(
+        entry, PLATFORMS,
+    )
+    if not unload_ok:
+        return False
+
     # Close any live train-map sessions: cancel their auto-cleanup
     # timers and drop them from the session map before runtime_data
-    # goes away. (A WebSocket command racing the unload would otherwise
-    # find a cancelled timer and a dead session store.)
+    # goes away.
     runtime = getattr(entry, "runtime_data", None)
     if runtime is not None:
         for session_id in list(runtime.live_sessions):
@@ -1292,8 +1310,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: NSConfigEntry) -> bool:
     # dropping the bucket here makes the next setup fetch fresh data
     # instead of serving a stale cache for the remainder of its TTL.
     hass.data.get(DOMAIN, {}).pop("shared_cache", None)
-
-    unload_ok: bool = await hass.config_entries.async_unload_platforms(
-        entry, PLATFORMS,
-    )
     return unload_ok
