@@ -3,11 +3,11 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
-from homeassistant.core import HomeAssistant
-
 from custom_components.ns_reisadvies.const import (
-    CONF_API_KEY, CONF_FROM_STATION, CONF_TO_STATION, DOMAIN, SUBENTRY_TYPE_ROUTE,
+    CONF_API_KEY,
+    CONF_FROM_STATION,
+    CONF_TO_STATION,
+    SUBENTRY_TYPE_ROUTE,
 )
 from custom_components.ns_reisadvies.coordinator import NSUpdateCoordinator
 
@@ -54,17 +54,17 @@ async def test_diagnostics_skips_non_route_subentries():
 
 
 def test_cleanup_session_full_path():
-    """Cover lines 597-606: entity removal + cancel callback execution."""
+    """Session removal cancels the auto-cleanup timer (no states anymore)."""
     from custom_components.ns_reisadvies import _cleanup_session
     cancel = MagicMock()
-    sess = {"train_entity_id": "sensor.t", "stop_entity_ids": ["sensor.s1", "sensor.s2"], "cleanup": cancel}
+    sess = {"cleanup": cancel}
     runtime = MagicMock(); runtime.live_sessions = {"sid": sess}
     e = MagicMock(); e.runtime_data = runtime
     fake_hass = MagicMock()
     fake_hass.config_entries.async_entries.return_value = [e]
     _cleanup_session(fake_hass, "sid")
     cancel.assert_called_once()
-    assert fake_hass.states.async_remove.call_count == 3
+    assert runtime.live_sessions == {}
 
 
 def test_cleanup_session_cancel_raises_swallowed():
@@ -86,6 +86,7 @@ def test_cleanup_session_cancel_raises_swallowed():
 def test_backfill_logs_warning_on_update_failure(caplog):
     """Cover lines 807-808: warning log when entity update raises."""
     import logging
+
     from custom_components.ns_reisadvies import _backfill_entity_subentries
     fake_hass = MagicMock()
     sub = MagicMock(); sub.subentry_type = SUBENTRY_TYPE_ROUTE
@@ -198,9 +199,18 @@ async def test_periodic_rail_refresh_closure_invokes_refresh(hass):
          patch("custom_components.ns_reisadvies.os.path.isdir", return_value=False), \
          patch("custom_components.ns_reisadvies.websocket_api.async_register_command"):
         await async_setup_entry(fake_hass, entry)
-    # Invoke the captured periodic-refresh closure to cover its body.
+    # Invoke the captured periodic-refresh closure: it resolves the
+    # coordinator at call time (v2.29.0) and refreshes through it.
     assert "fn" in captured
-    await captured["fn"](None)
+    with patch("custom_components.ns_reisadvies._any_coordinator", return_value=coord), \
+         patch("custom_components.ns_reisadvies._async_refresh_rail_cache", new=AsyncMock()) as refresh:
+        await captured["fn"](None)
+    refresh.assert_awaited_once_with(fake_hass, coord)
+    # Without a loaded route there is nothing to refresh through.
+    with patch("custom_components.ns_reisadvies._any_coordinator", return_value=None), \
+         patch("custom_components.ns_reisadvies._async_refresh_rail_cache", new=AsyncMock()) as refresh:
+        await captured["fn"](None)
+    refresh.assert_not_awaited()
 
 
 async def test_async_setup_entry_skips_non_route_subentry(hass):

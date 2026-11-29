@@ -7,11 +7,10 @@ device_tracker platform hangs off, and the interval lifecycle.
 from __future__ import annotations
 
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.ns_reisadvies import _start_favourite_tracking
@@ -71,7 +70,7 @@ def _make(hass: HomeAssistant, **kw) -> NSUpdateCoordinator:
 def test_parse_iso_handles_offsets_naive_and_junk() -> None:
     assert parse_iso(DEP).hour == 7
     naive = parse_iso("2026-10-07T07:52:00")
-    assert naive is not None and naive.tzinfo is timezone.utc
+    assert naive is not None and naive.tzinfo is UTC
     assert parse_iso("not a timestamp") is None
     assert parse_iso(None) is None
     assert parse_iso(12345) is None
@@ -289,7 +288,7 @@ async def test_interval_not_scheduled_when_disabled(hass: HomeAssistant) -> None
 async def test_tick_delegates_to_refresh(hass: HomeAssistant) -> None:
     coord = _make(hass)
     coord.async_refresh_favourite_positions = AsyncMock()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     await coord._async_favourite_tick(now)
     coord.async_refresh_favourite_positions.assert_awaited_once_with(now)
 

@@ -24,27 +24,27 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+
+from custom_components.ns_reisadvies.const import (
+    CONF_API_KEY,
+    CONF_FAV_HOURS,
+    CONF_FETCH_COMPOSITION,
+    CONF_FROM_STATION,
+    CONF_LIVE_MAP_REFRESH_SECONDS,
+    CONF_LIVE_TRAIN_MAP,
+    CONF_SCAN_INTERVAL,
+    CONF_TO_STATION,
+    DEFAULT_FAV_HOURS,
+    DEFAULT_LIVE_MAP_REFRESH_SECONDS,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+)
 
 pytestmark = pytest.mark.xfail(
     reason="frontend / lovelace deps not available in default test fixture; "
     "re-tooling tracked in follow-up.",
     strict=False,
-)
-from homeassistant.data_entry_flow import FlowResultType
-
-from custom_components.ns_reisadvies.const import (
-    CONF_API_KEY,
-    CONF_FROM_STATION,
-    CONF_TO_STATION,
-    CONF_SCAN_INTERVAL,
-    CONF_FAV_HOURS,
-    CONF_FETCH_COMPOSITION,
-    CONF_LIVE_TRAIN_MAP,
-    CONF_LIVE_MAP_REFRESH_SECONDS,
-    DEFAULT_SCAN_INTERVAL,
-    DEFAULT_FAV_HOURS,
-    DEFAULT_LIVE_MAP_REFRESH_SECONDS,
-    DOMAIN,
 )
 
 

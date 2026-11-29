@@ -11,18 +11,32 @@ rules:
   action-setup:
     status: exempt
     comment: >-
-      The two services this integration exposes (`track_trip`,
-      `untrack_trip`) are entity-services registered in the sensor
-      platform's `async_setup_entry`. The rule's intent (services live
-      at integration boot, not per-entity) is satisfied because the
-      services are registered once for the platform.
+      The domain action `refresh_rail_cache` is registered in
+      `async_setup`, so it exists whether or not the hub is loaded, and
+      raises a translated ServiceValidationError when no route is
+      loaded. The two entity actions (`track_trip`, `untrack_trip`) are
+      still registered in the sensor platform's `async_setup_entry`,
+      which is why the rule stays exempt rather than done.
   appropriate-polling: done
-  brands: done
+  brands:
+    status: done
+    comment: >-
+      The brand ships with the integration in
+      `custom_components/ns_reisadvies/brand/` (icon.png + icon@2x.png),
+      the location Home Assistant and the HACS validation read for a
+      custom integration. It is not in home-assistant/brands (checked
+      2026-11-29); that repository is only needed for core integrations.
   common-modules: done
   config-flow-test-coverage: done
   config-flow: done
   data_description: done
-  dependency-transparency: done
+  dependency-transparency:
+    status: done
+    comment: >-
+      `requirements` is empty and correct: the integration ships no
+      third-party dependencies. (Until 2.29.0 it imported
+      `async_timeout`, which Home Assistant no longer ships on 2026.x —
+      that import was replaced with the stdlib `asyncio.timeout`.)
   docs-actions: done
   docs-high-level-description: done
   docs-installation-instructions: done
@@ -35,7 +49,16 @@ rules:
       hooks, no custom event-subscription work needed.
   entity-unique-id: done
   has-entity-name: done
-  runtime-data: done
+  runtime-data:
+    status: done
+    comment: >-
+      All per-entry state lives on `entry.runtime_data` (`NSRuntimeData`).
+      The only `hass.data[DOMAIN]` users left are (a) process-lifetime
+      registrations that must survive a reload (WebSocket commands,
+      static path, Lovelace resource) and (b) the train-level fetch
+      caches in the `shared_cache` sub-bucket, which `async_unload_entry`
+      drops so a reload never serves stale vehicles/journeys/disruptions
+      data. Every timer is cancelled via `entry.async_on_unload`.
   test-before-configure: done
   test-before-setup:
     status: exempt

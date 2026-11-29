@@ -4,8 +4,13 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 from custom_components.ns_reisadvies import (
-    _any_coordinator, _cleanup_session, _hub_entry, _live_sessions, _option,
-    _resolve_stops, _runtime, _set_stop_state, _set_train_state,
+    _any_coordinator,
+    _cleanup_session,
+    _hub_entry,
+    _live_sessions,
+    _option,
+    _resolve_stops,
+    _runtime,
 )
 from custom_components.ns_reisadvies.const import DOMAIN
 
@@ -148,30 +153,9 @@ def test_resolve_stops_handles_empty_list():
     assert _resolve_stops([], {}) == []
 
 
-def test_set_train_state_writes_state():
-    hass = MagicMock()
-    pos = {"lat": 52.0, "lng": 5.0, "speed": 88, "heading": 90, "ts": 123}
-    _set_train_state(hass, "sensor.x", "Train", pos)
-    args, kwargs = hass.states.async_set.call_args
-    assert args[0] == "sensor.x"
-    assert args[1] == "moving"
-    assert args[2]["latitude"] == 52.0
-    assert args[2]["speed"] == 88
-    assert kwargs["force_update"] is True
-
-
-def test_set_stop_state_writes_state():
-    hass = MagicMock()
-    _set_stop_state(hass, "sensor.s", "Stop", 52.0, 5.0)
-    args, kwargs = hass.states.async_set.call_args
-    assert args[0] == "sensor.s"
-    assert args[1] == "station"
-    assert args[2]["friendly_name"] == "Stop"
-
-
-def test_cleanup_session_removes_entities_and_calls_cancel():
+def test_cleanup_session_pops_session_and_calls_cancel():
     cancel = MagicMock()
-    sess = {"train_entity_id": "sensor.t", "stop_entity_ids": ["sensor.s1"], "cleanup": cancel}
+    sess = {"cleanup": cancel}
     runtime = MagicMock()
     runtime.live_sessions = {"sid": sess}
     e = MagicMock()
@@ -180,8 +164,6 @@ def test_cleanup_session_removes_entities_and_calls_cancel():
     hass.config_entries.async_entries.return_value = [e]
     _cleanup_session(hass, "sid")
     assert "sid" not in runtime.live_sessions
-    hass.states.async_remove.assert_any_call("sensor.t")
-    hass.states.async_remove.assert_any_call("sensor.s1")
     cancel.assert_called_once()
 
 

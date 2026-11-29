@@ -12,7 +12,6 @@ import logging
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant import config_entries
 from homeassistant.config_entries import (
     ConfigFlowResult,
@@ -21,7 +20,6 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
-from homeassistant.util import slugify
 from homeassistant.helpers.selector import (
     DateSelector,
     NumberSelector,
@@ -36,49 +34,50 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
     TimeSelector,
 )
+from homeassistant.util import slugify
 
 from .const import (
-    DOMAIN,
-    CONFIG_ENTRY_VERSION,
-    SUBENTRY_TYPE_ROUTE,
     CONF_API_KEY,
-    CONF_FROM_STATION,
-    CONF_TO_STATION,
-    CONF_SCAN_INTERVAL,
-    CONF_FAV_HOURS,
-    CONF_FETCH_COMPOSITION,
-    CONF_LIVE_TRAIN_MAP,
-    CONF_LIVE_MAP_REFRESH_SECONDS,
-    CONF_TRACK_FAVOURITES,
     CONF_DIENSTKAARTJE,
     CONF_DIENSTKAARTJE_USERS,
-    CONF_LIVE_SENSORS,
     CONF_DISRUPTIONS,
-    DEFAULT_DIENSTKAARTJE,
-    DEFAULT_DIENSTKAARTJE_USERS,
-    DEFAULT_LIVE_SENSORS,
-    DIENSTKAARTJE_AVAILABLE,
-    DEFAULT_DISRUPTIONS,
+    CONF_FAV_HOURS,
     CONF_FAV_TRACK_SECONDS,
+    CONF_FETCH_COMPOSITION,
+    CONF_FILTER_DATE,
     CONF_FILTER_DAYS,
     CONF_FILTER_TIME,
-    CONF_FILTER_WINDOW_MINUTES,
-    CONF_FILTER_DATE,
     CONF_FILTER_TRAIN_TYPES,
+    CONF_FILTER_WINDOW_MINUTES,
     CONF_FIRST_WEEKDAY,
-    CONF_ROUTE_NAME,
+    CONF_FROM_STATION,
+    CONF_LIVE_MAP_REFRESH_SECONDS,
+    CONF_LIVE_SENSORS,
+    CONF_LIVE_TRAIN_MAP,
     CONF_MINUTES_TO_STATION,
-    DEFAULT_SCAN_INTERVAL,
+    CONF_ROUTE_NAME,
+    CONF_SCAN_INTERVAL,
+    CONF_TO_STATION,
+    CONF_TRACK_FAVOURITES,
+    CONFIG_ENTRY_VERSION,
+    DEFAULT_DIENSTKAARTJE,
+    DEFAULT_DIENSTKAARTJE_USERS,
+    DEFAULT_DISRUPTIONS,
     DEFAULT_FAV_HOURS,
-    DEFAULT_FETCH_COMPOSITION,
-    DEFAULT_LIVE_TRAIN_MAP,
-    DEFAULT_LIVE_MAP_REFRESH_SECONDS,
-    DEFAULT_TRACK_FAVOURITES,
     DEFAULT_FAV_TRACK_SECONDS,
-    FAV_TRACK_SECONDS_MIN,
-    FAV_TRACK_SECONDS_MAX,
+    DEFAULT_FETCH_COMPOSITION,
     DEFAULT_FILTER_WINDOW_MINUTES,
     DEFAULT_FIRST_WEEKDAY,
+    DEFAULT_LIVE_MAP_REFRESH_SECONDS,
+    DEFAULT_LIVE_SENSORS,
+    DEFAULT_LIVE_TRAIN_MAP,
+    DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TRACK_FAVOURITES,
+    DIENSTKAARTJE_AVAILABLE,
+    DOMAIN,
+    FAV_TRACK_SECONDS_MAX,
+    FAV_TRACK_SECONDS_MIN,
+    SUBENTRY_TYPE_ROUTE,
     TRAIN_TYPE_CODES,
 )
 from .stations import STATIONS
@@ -458,7 +457,7 @@ class NSRouteSubentryFlowHandler(ConfigSubentryFlow):
                 # used as the subentry title and as the basis for the
                 # sensor's friendly name and entity_id slug.
                 _route_name = (user_input.get(CONF_ROUTE_NAME) or "").strip()
-                title = _route_name if _route_name else f"{from_st} → {to_st}"
+                title = _route_name or f"{from_st} → {to_st}"
                 # Build the route data dict, preserving filter fields when set.
                 # Empty/None filter fields are dropped so subentries created in
                 # earlier versions stay byte-identical when the user re-saves.

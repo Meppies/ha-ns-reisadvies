@@ -18,67 +18,69 @@ import logging
 import os
 import secrets
 import time as _time
-from datetime import timedelta
+from datetime import UTC, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
 import voluptuous as vol
-
+from homeassistant.components import lovelace, websocket_api
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.components.http import StaticPathConfig
-from homeassistant.components.frontend import add_extra_js_url
-from homeassistant.components import lovelace, websocket_api
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from ._dienstkaartje import on_train
 from ._disruptions import affecting, of_types, station_keys_of
 from ._live import position_along
 from .const import (
-    DOMAIN,
-    CONFIG_ENTRY_VERSION,
-    SUBENTRY_TYPE_ROUTE,
     CONF_API_KEY,
-    CONF_FROM_STATION,
-    CONF_TO_STATION,
     CONF_DIENSTKAARTJE,
     CONF_DIENSTKAARTJE_USERS,
-    CONF_LIVE_SENSORS,
-    CONF_MINUTES_TO_STATION,
     CONF_DISRUPTIONS,
-    DEFAULT_DIENSTKAARTJE,
-    DEFAULT_DIENSTKAARTJE_USERS,
-    DEFAULT_LIVE_SENSORS,
-    DIENSTKAARTJE_AVAILABLE,
-    DEFAULT_DISRUPTIONS,
-    CONF_SCAN_INTERVAL,
     CONF_FAV_HOURS,
-    CONF_FETCH_COMPOSITION,
-    CONF_LIVE_TRAIN_MAP,
-    CONF_LIVE_MAP_REFRESH_SECONDS,
-    CONF_TRACK_FAVOURITES,
     CONF_FAV_TRACK_SECONDS,
+    CONF_FETCH_COMPOSITION,
+    CONF_FILTER_DATE,
     CONF_FILTER_DAYS,
     CONF_FILTER_TIME,
-    CONF_FILTER_WINDOW_MINUTES,
-    CONF_FILTER_DATE,
     CONF_FILTER_TRAIN_TYPES,
-    DEFAULT_SCAN_INTERVAL,
+    CONF_FILTER_WINDOW_MINUTES,
+    CONF_FROM_STATION,
+    CONF_LIVE_MAP_REFRESH_SECONDS,
+    CONF_LIVE_SENSORS,
+    CONF_LIVE_TRAIN_MAP,
+    CONF_MINUTES_TO_STATION,
+    CONF_ROUTE_NAME,
+    CONF_SCAN_INTERVAL,
+    CONF_TO_STATION,
+    CONF_TRACK_FAVOURITES,
+    CONFIG_ENTRY_VERSION,
+    DEFAULT_DIENSTKAARTJE,
+    DEFAULT_DIENSTKAARTJE_USERS,
+    DEFAULT_DISRUPTIONS,
     DEFAULT_FAV_HOURS,
-    DEFAULT_FETCH_COMPOSITION,
-    DEFAULT_LIVE_TRAIN_MAP,
-    DEFAULT_LIVE_MAP_REFRESH_SECONDS,
-    DEFAULT_TRACK_FAVOURITES,
     DEFAULT_FAV_TRACK_SECONDS,
+    DEFAULT_FETCH_COMPOSITION,
     DEFAULT_FILTER_WINDOW_MINUTES,
+    DEFAULT_LIVE_MAP_REFRESH_SECONDS,
+    DEFAULT_LIVE_SENSORS,
+    DEFAULT_LIVE_TRAIN_MAP,
+    DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TRACK_FAVOURITES,
+    DIENSTKAARTJE_AVAILABLE,
+    DOMAIN,
+    SUBENTRY_TYPE_ROUTE,
 )
 from .coordinator import NSUpdateCoordinator
 from .types import NSConfigEntry, NSRuntimeData
-
 
 # Hub-wide options keys — these are the entries that move from
 # ConfigEntry.data (v2 layout) to ConfigEntry.options (v3 layout). Used
@@ -135,6 +137,8 @@ PLATFORMS = [
     Platform.DEVICE_TRACKER,
 ]
 CARD_URL = "/ns_reisadvies/ns-reisadvies-card.js"
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
 RAIL_FILE = "rail.geojson"
 RAIL_REFRESH_INTERVAL = timedelta(days=7)
 RAIL_MAX_AGE_SECONDS = 7 * 24 * 3600
@@ -290,6 +294,33 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 # ---------------------------------------------------------------------------
 
 
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the integration's own action once, when it starts.
+
+    ``refresh_rail_cache`` force-rebuilds the cached ProRail rail
+    network (the live map draws straight lines without it). It lives
+    here rather than in ``async_setup_entry`` (quality-scale rule
+    ``action-setup``), so it exists while the hub is not loaded and
+    an automation that calls it gets a clear error instead of an
+    unknown action.
+    """
+
+    async def _service_refresh_rail_cache(_call: ServiceCall) -> None:
+        coord = _any_coordinator(hass)
+        if coord is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="no_route_loaded",
+            )
+        _LOGGER.info("NS Reisadvies: manual rail cache refresh requested")
+        await _async_refresh_rail_cache(hass, coord, force=True)
+
+    hass.services.async_register(
+        DOMAIN, "refresh_rail_cache", _service_refresh_rail_cache,
+    )
+    return True
+
+
 async def _recover_subentries_from_storage(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> None:
@@ -300,7 +331,7 @@ async def _recover_subentries_from_storage(
     if entry.subentries:
         return
 
-    from .stations import STATIONS  # noqa: WPS433 — local import to avoid cycle
+    from .stations import STATIONS
     station_lookup = {s.lower(): s for s in STATIONS}
     storage_dir = hass.config.path(".storage")
 
@@ -357,11 +388,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: NSConfigEntry) -> bool:
     Per the Bronze quality-scale rule ``runtime-data``, all per-entry
     runtime state lives on ``entry.runtime_data`` (typed via
     ``NSRuntimeData``). The hub-wide registrations that are scoped to
-    a single Home Assistant process — WebSocket commands, the rail-
-    cache refresh schedule, the static path and Lovelace resource —
-    still live in ``hass.data[DOMAIN]`` because they need to outlive
-    a single entry reload (``single_config_entry: true`` ensures we
-    only ever have one entry, but reloads still call setup again).
+    a single Home Assistant process — WebSocket commands, the static
+    path and the Lovelace resource — still live in ``hass.data[DOMAIN]``
+    because they need to outlive a single entry reload
+    (``single_config_entry: true`` ensures we only ever have one entry,
+    and re-registering them on every setup would either error or leak).
+    The train-level fetch caches live in a dedicated
+    ``hass.data[DOMAIN]["shared_cache"]`` sub-bucket which *is* dropped
+    on unload, and every timer started here is registered with
+    ``entry.async_on_unload``.
     """
     hass.data.setdefault(DOMAIN, {})
     runtime = NSRuntimeData()
@@ -427,6 +462,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NSConfigEntry) -> bool:
             api_key=api_key,
             from_station=from_st,
             to_station=to_st,
+            route_name=str(subentry.data.get(CONF_ROUTE_NAME) or ""),
             scan_interval_minutes=scan_interval,
             fav_hours=fav_hours,
             fetch_composition=fetch_composition,
@@ -486,48 +522,51 @@ async def async_setup_entry(hass: HomeAssistant, entry: NSConfigEntry) -> bool:
         websocket_api.async_register_command(hass, _ws_dienstkaartje_on_train)
         hass.data[DOMAIN]["_ws_registered"] = True
 
-    # Schedule the rail-cache refresh once per HA boot. Runs ~5s after
-    # setup so the integration finishes booting first, then weekly.
-    # v2.15.5: shortened from 30s to 5s and re-runs forcefully on every
-    # boot when the cache file is missing (e.g. cleared during HACS
+    # Schedule the rail-cache refresh. Runs ~5s after setup so the
+    # integration finishes booting first, then weekly. v2.15.5:
+    # shortened from 30s to 5s and re-runs forcefully on every boot
+    # when the cache file is missing (e.g. cleared during HACS
     # update or never written because the very first ProRail fetch
     # failed). Also exposes `ns_reisadvies.refresh_rail_cache` so the
     # user can trigger a manual rebuild from Developer Tools when the
     # public ProRail endpoint had a transient outage.
-    if not hass.data[DOMAIN].get("_rail_refresh_scheduled") and coordinators:
-        hass.data[DOMAIN]["_rail_refresh_scheduled"] = True
-        first_coord = next(iter(coordinators.values()))
+    #
+    # Both timers are bound to the config entry: they are cancelled
+    # when the entry unloads and rescheduled when it sets up again, so
+    # they can never outlive the entry — and the rescheduled initial
+    # refresh covers the "cache went missing during the reload" case
+    # too. The coordinator is resolved at call time (not captured), so
+    # a reload that changed the routes is always handled by the
+    # current set.
+    async def _periodic_rail_refresh(_now: Any = None) -> None:
+        coord = _any_coordinator(hass)
+        if coord is not None:
+            await _async_refresh_rail_cache(hass, coord)
 
-        async def _periodic_rail_refresh(_now: Any = None) -> None:
-            await _async_refresh_rail_cache(hass, first_coord)
+    async def _initial_rail_refresh(_now: Any = None) -> None:  # pragma: no cover
+        # Force a fresh download on every boot when the file is
+        # missing — much friendlier than waiting a week for the
+        # next scheduled refresh after a failed first attempt.
+        coord = _any_coordinator(hass)
+        if coord is None:
+            return
+        www_dir = hass.config.path("custom_components/ns_reisadvies/www")
+        target = Path(www_dir) / RAIL_FILE
+        try:
+            missing = not target.exists()
+        except OSError:
+            missing = True
+        await _async_refresh_rail_cache(hass, coord, force=missing)
 
-        async def _initial_rail_refresh(_now: Any = None) -> None:  # pragma: no cover
-            # Force a fresh download on every boot when the file is
-            # missing — much friendlier than waiting a week for the
-            # next scheduled refresh after a failed first attempt.
-            www_dir = hass.config.path("custom_components/ns_reisadvies/www")
-            target = Path(www_dir) / RAIL_FILE
-            try:
-                missing = not target.exists()
-            except OSError:
-                missing = True
-            await _async_refresh_rail_cache(hass, first_coord, force=missing)
-
-        async_call_later(hass, 5, _initial_rail_refresh)
+    entry.async_on_unload(async_call_later(hass, 5, _initial_rail_refresh))
+    entry.async_on_unload(
         async_track_time_interval(
             hass, _periodic_rail_refresh, RAIL_REFRESH_INTERVAL,
         )
+    )
 
-        # Manual trigger so the user (or an automation) can force a
-        # rebuild without restarting HA.
-        async def _service_refresh_rail_cache(_call: Any) -> None:  # pragma: no cover
-            _LOGGER.info("NS Reisadvies: manual rail cache refresh requested")
-            await _async_refresh_rail_cache(hass, first_coord, force=True)
-
-        if not hass.services.has_service(DOMAIN, "refresh_rail_cache"):  # pragma: no cover
-            hass.services.async_register(
-                DOMAIN, "refresh_rail_cache", _service_refresh_rail_cache,
-            )
+    # The manual `refresh_rail_cache` action is registered once in
+    # `async_setup`, so it exists whether or not the hub is loaded.
 
     # v2.18.0: start the favourite position tracking. Each coordinator
     # schedules its own interval and cancels it when the entry unloads,
@@ -551,18 +590,27 @@ async def async_setup_entry(hass: HomeAssistant, entry: NSConfigEntry) -> bool:
 # Live-train-map WebSocket commands.
 # ---------------------------------------------------------------------------
 #
-# These commands let the card open a map dialog without polluting the
-# entity registry. We use transient hass.states entries (no registry
-# entry, just state-machine tombstones) so ha-map can plot them. On
-# track_train_stop or session timeout, the states are removed.
+# These commands let the card open a map dialog. Positions flow over the
+# WebSocket alone: the start and poll results carry the train position and
+# the stop list, and the card draws the dialog from those. Nothing is
+# written to the state machine — an earlier design mirrored the session
+# as transient `device_tracker` states so ha-map could plot them, but a
+# live session rewrites those states several times a minute, and since
+# Home Assistant 2024.4 the recorder persists every state change by
+# default. That made every open map dialog a steady stream of database
+# rows for tombstones nothing in the bundled card ever reads.
 #
 # Session shape (entry.runtime_data.live_sessions[sid]):
 #   {
-#     "train_entity_id": "device_tracker.ns_reisadvies_train_<sid>",
-#     "stop_entity_ids": ["device_tracker.ns_reisadvies_stop_<sid>_0", ...],
 #     "train_number": "5710",
-#     "cleanup": <CALLBACK>,
+#     "anchor": <iso | None>,
+#     "leg_points": [(lat, lng), ...],
+#     "cleanup": <CALLBACK>,   # auto-cleanup timer, see _arm_cleanup
 #   }
+#
+# The start result still reports `train_entity_id` (always None) and
+# `stop_entity_ids` (always empty) for API compatibility with cards
+# written against the older versions.
 
 
 def _hub_entry(hass: HomeAssistant) -> NSConfigEntry | None:
@@ -621,18 +669,20 @@ def _resolve_stops(stops: list[dict[str, Any]], geo: dict[str, dict[str, Any]]) 
     `uicCode` so the WS handler can validate the train position.
     """
     by_name = {v["name"].casefold(): v for v in geo.values()}
-    from datetime import datetime, timezone
-    now = datetime.now(timezone.utc)
+    from datetime import datetime
+    now = datetime.now(UTC)
 
     def _passed_from_iso(value: str | None) -> bool:
         if not value:
             return False
         try:
-            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            # Python 3.11+ fromisoformat() understands the trailing "Z"
+            # of NS/ProRail ISO timestamps natively.
+            parsed = datetime.fromisoformat(str(value))
         except (TypeError, ValueError):
             return False
         if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
+            parsed = parsed.replace(tzinfo=UTC)
         return parsed < now
 
     out: list[dict[str, Any]] = []
@@ -664,53 +714,16 @@ def _resolve_stops(stops: list[dict[str, Any]], geo: dict[str, dict[str, Any]]) 
     return out
 
 
-def _set_train_state(
-    hass: HomeAssistant, entity_id: str, friendly_name: str, pos: dict[str, Any]
-) -> None:
-    """Write a transient state representing the train's live position."""
-    hass.states.async_set(
-        entity_id,
-        "moving",
-        {
-            "latitude": pos["lat"],
-            "longitude": pos["lng"],
-            "source_type": "gps",
-            "gps_accuracy": 50,
-            "icon": "mdi:train",
-            "friendly_name": friendly_name,
-            "speed": pos.get("speed"),
-            "heading": pos.get("heading"),
-            "last_seen": pos.get("ts"),
-        },
-        force_update=True,
-    )
-
-
-def _set_stop_state(
-    hass: HomeAssistant, entity_id: str, name: str, lat: float, lng: float
-) -> None:
-    hass.states.async_set(
-        entity_id,
-        "station",
-        {
-            "latitude": lat,
-            "longitude": lng,
-            "source_type": "gps",
-            "gps_accuracy": 50,
-            "icon": "mdi:circle-medium",
-            "friendly_name": name,
-        },
-    )
-
-
 def _cleanup_session(hass: HomeAssistant, session_id: str) -> None:
+    """Drop a live-map session and cancel its auto-cleanup timer.
+
+    Nothing to remove from the state machine — sessions never write
+    transient states (see the block comment above the WS commands).
+    """
     sessions = _live_sessions(hass)
     sess = sessions.pop(session_id, None)
     if not sess:
         return
-    for ent in [sess.get("train_entity_id")] + (sess.get("stop_entity_ids") or []):
-        if ent:
-            hass.states.async_remove(ent)
     cancel = sess.get("cleanup")
     if cancel:
         try:
@@ -785,7 +798,6 @@ async def _ws_track_train_start(
         resolved = journey_full
     else:
         resolved = leg_resolved
-    plotted = [s for s in resolved if s.get("lat") is not None and s.get("lng") is not None]
     journey_stops = resolved
 
     # Live GPS position: NS's own vehicle feed first (one national
@@ -795,20 +807,8 @@ async def _ws_track_train_start(
     pos = await coord.async_fetch_train_position(train_number, anchor_iso)
 
     session_id = secrets.token_hex(6)
-    train_entity_id = f"device_tracker.ns_reisadvies_train_{session_id}"
-    stop_entity_ids: list[str] = []
-
-    if pos:
-        _set_train_state(hass, train_entity_id, f"Trein {train_number}", pos)
-
-    for i, st in enumerate(plotted):
-        eid = f"device_tracker.ns_reisadvies_stop_{session_id}_{i}"
-        _set_stop_state(hass, eid, st["name"], st["lat"], st["lng"])
-        stop_entity_ids.append(eid)
 
     _live_sessions(hass)[session_id] = {
-        "train_entity_id": train_entity_id,
-        "stop_entity_ids": stop_entity_ids,
         "train_number": train_number,
         "anchor": anchor_iso,
         "leg_points": [
@@ -822,8 +822,11 @@ async def _ws_track_train_start(
         msg["id"],
         {
             "session_id": session_id,
-            "train_entity_id": train_entity_id if pos else None,
-            "stop_entity_ids": stop_entity_ids,
+            # Kept for API compatibility: the session no longer mirrors
+            # itself into transient states (see the block comment above
+            # the WS commands), so these are reported as empty.
+            "train_entity_id": None,
+            "stop_entity_ids": [],
             "stops": resolved,
             "journey_stops": journey_stops,
             "train_position": pos,
@@ -854,13 +857,6 @@ async def _ws_track_train_poll(
     pos = await coord.async_fetch_train_position(
         sess["train_number"], sess.get("anchor"),
     )
-    if pos:
-        _set_train_state(
-            hass,
-            sess["train_entity_id"],
-            f"Trein {sess['train_number']}",
-            pos,
-        )
     # Send the run along as well. Its times move while the modal is
     # open — a stop confirms its departure, a delay grows — and without
     # them the card would keep estimating from the picture it had when
@@ -945,7 +941,7 @@ def _ws_stations(
     The list ships with the integration, so typing stays instant and
     costs NS nothing. It is the same list the config flow uses.
     """
-    from .stations import STATIONS  # noqa: WPS433 — local import to avoid cycle
+    from .stations import STATIONS
 
     connection.send_result(msg["id"], {"stations": list(STATIONS)})
 
@@ -1285,14 +1281,33 @@ async def async_unload_entry(hass: HomeAssistant, entry: NSConfigEntry) -> bool:
     """Unload the hub.
 
     HA clears ``entry.runtime_data`` automatically once the unload
-    completes, so we only need to forward the unload to the sensor
-    platform. The hub-wide registrations stored in ``hass.data[DOMAIN]``
-    (WS commands, static paths, rail-cache schedule) are deliberately
-    not torn down here — they were registered once for the lifetime of
-    the HA process and re-registering on every reload would either
-    error or leak listeners.
+    completes, and every timer this entry started is registered through
+    ``entry.async_on_unload`` (coordinator focus ticks, the rail-cache
+    schedule, favourite tracking), so the unload is
+    complete without further work here. The hub-wide registrations that
+    were registered for the lifetime of the HA process — WebSocket
+    commands, the static path and the Lovelace resource — are
+    deliberately kept: ``websocket_api.async_register_command`` rejects
+    duplicates, so tearing them down would make the next setup fail.
     """
     unload_ok: bool = await hass.config_entries.async_unload_platforms(
         entry, PLATFORMS,
     )
+    if not unload_ok:
+        return False
+
+    # Close any live train-map sessions: cancel their auto-cleanup
+    # timers and drop them from the session map before runtime_data
+    # goes away.
+    runtime = getattr(entry, "runtime_data", None)
+    if runtime is not None:
+        for session_id in list(runtime.live_sessions):
+            _cleanup_session(hass, session_id)
+
+    # The train-level caches (vehicle positions, journeys, disruptions,
+    # ArcGIS circuit breaker, Dienstkaartje profiles) are shared by
+    # every route in the install, but they must not outlive the entry:
+    # dropping the bucket here makes the next setup fetch fresh data
+    # instead of serving a stale cache for the remainder of its TTL.
+    hass.data.get(DOMAIN, {}).pop("shared_cache", None)
     return unload_ok

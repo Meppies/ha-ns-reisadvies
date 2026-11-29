@@ -52,7 +52,12 @@ async def async_setup_entry(
     """One event entity per route."""
     runtime = getattr(entry, "runtime_data", None)
     if runtime is None or not runtime.coordinators:
-        return False
+        # The hub sets runtime_data before it forwards the platforms, so
+        # a missing runtime cannot happen; a hub whose routes were all
+        # removed is a valid empty state. ConfigEntryNotReady is not an
+        # option here: Home Assistant does not retry it when a forwarded
+        # platform raises it, it only logs an error.
+        return True
     for subentry_id, subentry in (entry.subentries or {}).items():
         if subentry.subentry_type != SUBENTRY_TYPE_ROUTE:
             continue

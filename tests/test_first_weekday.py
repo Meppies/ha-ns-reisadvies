@@ -22,7 +22,6 @@ from custom_components.ns_reisadvies.const import (
     DEFAULT_FIRST_WEEKDAY,
 )
 
-
 # ---- _weekday_options pure helper ------------------------------------------
 
 

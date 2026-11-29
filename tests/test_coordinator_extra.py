@@ -11,13 +11,11 @@ fake aiohttp response, so nothing here touches the network.
 """
 from __future__ import annotations
 
-import asyncio
 import time
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
 import pytest
-from homeassistant.core import HomeAssistant
 
 from custom_components.ns_reisadvies.coordinator import NSUpdateCoordinator
 
@@ -325,8 +323,9 @@ async def test_update_data_unexpected_4xx_raises_update_failed(hass):
 
 
 async def test_validate_api_key_unexpected_status(hass):
-    from custom_components.ns_reisadvies.coordinator import async_validate_api_key
     from unittest.mock import patch
+
+    from custom_components.ns_reisadvies.coordinator import async_validate_api_key
     fake = MagicMock()
     fake.get = MagicMock(return_value=_resp(418))
     with patch("custom_components.ns_reisadvies.coordinator.async_get_clientsession", return_value=fake):
@@ -369,7 +368,7 @@ async def test_update_data_tracked_trip_network_error_skipped(hass):
         _resp(200, {"trips": []}),
         aiohttp.ClientError("net"),
     ])
-    out = await coord._async_update_data()
+    await coord._async_update_data()
     # Tracked trip stays (skip != gone)
     assert "FAV1" in coord.tracked_trips
 

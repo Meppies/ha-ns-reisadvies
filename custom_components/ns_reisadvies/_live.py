@@ -25,7 +25,8 @@ schedule.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from math import asin, cos, radians, sin, sqrt
 from typing import Any
 
@@ -144,7 +145,7 @@ def _fill_gaps(stops: list[dict[str, Any]]) -> None:
     stops is divided over the distance between them.
     """
     timed = [i for i, s in enumerate(stops) if s["_dep"] is not None]
-    for left, right in zip(timed, timed[1:]):
+    for left, right in pairwise(timed):
         if right - left < 2:
             continue
         start: datetime = stops[left]["_dep"]
@@ -188,7 +189,7 @@ def parse_journey(
     if not isinstance(raw, list):
         return []
 
-    moment = now or datetime.now(timezone.utc)
+    moment = now or datetime.now(UTC)
     stops: list[dict[str, Any]] = []
     for entry in raw:
         if not isinstance(entry, dict):

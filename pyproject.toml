@@ -38,3 +38,36 @@ disable_error_code = [
     "attr-defined",
     "name-defined",
 ]
+
+[tool.ruff]
+# Lint target follows the CI test stack (Python 3.13 — modern Home
+# Assistant no longer supports 3.12).
+target-version = "py313"
+line-length = 120
+extend-exclude = [".venv", "www"]
+
+[tool.ruff.lint]
+# Curated rule set, applied clean as of 2.29.0:
+#   E4/E7/E9/F  pycodestyle errors + pyflakes (ruff's historical default)
+#   I           import sorting
+#   UP          pyupgrade — prefer the stdlib over shipped-away shims
+#               (this is the rule that would have caught async_timeout)
+#   B           flake8-bugbear — real bug patterns
+#   C4/RUF/FURB/PERF comprehension, ruff-specific, refurb and
+#               performance modernisation hints
+#   PLE         pylint error class (flags e.g. raw zero-width spaces)
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "C4", "RUF", "FURB", "PERF", "PLE", "BLE"]
+ignore = [
+    # Comments and docstrings use typographic dashes (–) in prose, and
+    # the API-key sanitizer is deliberately tested against invisible
+    # confusables (NBSP, ZWSP, LINE/PARAGRAPH SEPARATOR). "Fixing" the
+    # latter away would gut the tests.
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use dense multi-statement fixture lines (`a = X(); b = Y()`) and
+# single-element slices / dict iteration for clarity over optimisation.
+"tests/*" = ["E702", "RUF015", "PERF102", "B905"]

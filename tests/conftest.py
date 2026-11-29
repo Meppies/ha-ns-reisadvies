@@ -9,14 +9,14 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(
-    enable_custom_integrations: None,  # noqa: ARG001
+    enable_custom_integrations: None,
 ) -> None:
     """Enable loading of the custom integration in every test."""
     return
 
 
 @pytest.fixture
-def mock_setup_entry() -> Generator[None, None, None]:
+def mock_setup_entry() -> Generator[None]:
     """Skip the actual setup_entry — the config flow only creates the entry."""
     with patch(
         "custom_components.ns_reisadvies.async_setup_entry",

@@ -81,7 +81,12 @@ async def async_setup_entry(
     """Set up one favourite tracker per route subentry under the hub."""
     runtime = getattr(entry, "runtime_data", None)
     if runtime is None or not runtime.coordinators:
-        return False
+        # The hub sets runtime_data before it forwards the platforms, so
+        # a missing runtime cannot happen; a hub whose routes were all
+        # removed is a valid empty state. ConfigEntryNotReady is not an
+        # option here: Home Assistant does not retry it when a forwarded
+        # platform raises it, it only logs an error.
+        return True
 
     _async_drop_legacy_entities(hass, entry)
 
@@ -209,7 +214,7 @@ class NSFavouriteTracker(CoordinatorEntity[NSUpdateCoordinator], TrackerEntity):
             return 0
         reported = position.get("accuracy")
         if isinstance(reported, (int, float)) and reported > 0:
-            return int(round(float(reported)))
+            return round(float(reported))
         return 50
 
     @property

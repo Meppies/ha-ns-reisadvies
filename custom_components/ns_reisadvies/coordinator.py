@@ -3,21 +3,24 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from datetime import (
-    date as _dt_date,
+    UTC,
     datetime,
-    time as _dt_time,
     timedelta,
-    timezone,
+)
+from datetime import (
+    date as _dt_date,
+)
+from datetime import (
+    time as _dt_time,
 )
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import aiohttp
-import async_timeout
-
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -28,13 +31,6 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
-from ._filter import (
-    apply_train_type_filter,
-    apply_window_filter,
-    compute_target_datetime,
-    parse_iso,
-    train_types_in,
-)
 from ._dienstkaartje import (
     annotate_trips,
     clean_username,
@@ -47,6 +43,13 @@ from ._disruptions import (
     disruption_language,
     parse_disruptions,
     station_keys_of,
+)
+from ._filter import (
+    apply_train_type_filter,
+    apply_window_filter,
+    compute_target_datetime,
+    parse_iso,
+    train_types_in,
 )
 from ._focus import (
     departure_facts,
@@ -64,6 +67,7 @@ from .const import (
     ARCGIS_BACKOFF_MINUTES,
     ARCGIS_FAILURES_BEFORE_BACKOFF,
     ARCGIS_TREINEN_URL,
+    DEFAULT_FAV_TRACK_SECONDS,
     DIENSTKAARTJE_API_URL,
     DIENSTKAARTJE_BACKOFF_MINUTES,
     DIENSTKAARTJE_CACHE_SECONDS,
@@ -73,31 +77,30 @@ from .const import (
     DIENSTKAARTJE_SWEEP_MAX_PEOPLE,
     DISRUPTIONS_API_URL,
     DISRUPTIONS_CACHE_SECONDS,
-    FOCUS_TICK_SECONDS,
-    LAST_TRAIN_REFRESH_MINUTES,
-    SERVICE_DAY_ROLLOVER_HOUR,
-    LIVE_GRACE_MINUTES,
-    LIVE_LEAD_MINUTES,
-    FAV_RUN_LOOKAROUND_HOURS,
-    JOURNEY_CACHE_SECONDS,
-    VEHICLE_CACHE_SECONDS,
-    FILTER_EXTRA_SEARCHES,
-    FILTER_MIN_RESULTS,
-    DEFAULT_FAV_TRACK_SECONDS,
     DOMAIN,
+    FAV_RUN_LOOKAROUND_HOURS,
     FAV_TRACK_GRACE_MINUTES,
     FAV_TRACK_LEAD_MINUTES,
     FAV_TRACK_SECONDS_MAX,
     FAV_TRACK_SECONDS_MIN,
+    FILTER_EXTRA_SEARCHES,
+    FILTER_MIN_RESULTS,
+    FOCUS_TICK_SECONDS,
     JOURNEY_API_URL,
+    JOURNEY_CACHE_SECONDS,
+    LAST_TRAIN_REFRESH_MINUTES,
+    LIVE_GRACE_MINUTES,
+    LIVE_LEAD_MINUTES,
     PRORAIL_RAIL_URL,
+    SERVICE_DAY_ROLLOVER_HOUR,
     STATIONS_API_URL,
     STORAGE_KEY,
     STORAGE_VERSION,
     TRIP_API_URL,
+    VEHICLE_CACHE_SECONDS,
     VIRTUAL_TRAIN_API_URL,
-    VIRTUAL_TRAIN_VEHICLE_URL,
     VIRTUAL_TRAIN_VEHICLE_FALLBACK_URL,
+    VIRTUAL_TRAIN_VEHICLE_URL,
 )
 
 if TYPE_CHECKING:
@@ -140,7 +143,7 @@ def _parse_date(value: str | None) -> _dt_date | None:
 # ``async_validate_api_key`` and by the storage→coordinator path in
 # ``__init__.py``.
 _API_KEY_INVISIBLE = (
-    "​"  # zero-width space
+    "\u200b"  # zero-width space
     "‌"  # zero-width non-joiner
     "‍"  # zero-width joiner
     "﻿"  # BOM / zero-width no-break space
@@ -161,7 +164,7 @@ def sanitize_api_key(value: Any) -> str:
     cleaned = value.strip().strip(_API_KEY_INVISIBLE).strip()
     # Strip any remaining ASCII control characters (CR, LF, NUL, TAB)
     # that survived the .strip() because they're embedded mid-string.
-    return "".join(ch for ch in cleaned if ord(ch) >= 0x20 or ch in (" ",))
+    return "".join(ch for ch in cleaned if ord(ch) >= 0x20 or ch == " ")
 
 
 async def async_validate_api_key(hass: HomeAssistant, api_key: str) -> str | None:
@@ -192,7 +195,7 @@ async def async_validate_api_key(hass: HomeAssistant, api_key: str) -> str | Non
     # the validation matches reality.
     params = {"fromStation": "ASD", "toStation": "UT"}
     try:
-        async with async_timeout.timeout(15):
+        async with asyncio.timeout(15):
             async with session.get(API_URL, headers=headers, params=params) as resp:
                 if resp.status in (401, 403):
                     # v2.16.16: read + log the NS APIM error body so we
@@ -221,10 +224,25 @@ async def async_validate_api_key(hass: HomeAssistant, api_key: str) -> str | Non
                         "NS API probe returned unexpected status %s", resp.status,
                     )
                     return "cannot_connect"
-    except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+    except (TimeoutError, aiohttp.ClientError) as err:
         _LOGGER.debug("NS API probe failed: %s", err)
         return "cannot_connect"
     return None
+
+def _favourites_store_key(from_station: str, to_station: str, route_name: str) -> str:
+    """Storage key for one route's pinned favourites.
+
+    Unnamed routes keep the historic ``<key>_<from>_<to>`` form. Named
+    routes get the (sanitised) name appended: the config flow allows
+    two routes between the same station pair that differ only in name
+    — "naar het werk" and "terug" — and those used to share one
+    favourites file, so pinning a trip on one silently pinned it on
+    the other too.
+    """
+    base = f"{STORAGE_KEY}_{from_station}_{to_station}"
+    cleaned = re.sub(r"[^\w \-]", "", route_name.strip(), flags=re.UNICODE).strip(" .")
+    return f"{base}_{cleaned}" if cleaned else base
+
 
 class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
     """Coordinator that fetches NS travel advice and manages favourites."""
@@ -237,6 +255,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         api_key: str,
         from_station: str,
         to_station: str,
+        route_name: str = "",
         scan_interval_minutes: int = 5,
         fav_hours: int = 6,
         fetch_composition: bool = False,
@@ -390,9 +409,16 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         # for X minutes" badges.
         self._outage_started_at: float | None = None
 
-        # Persistent storage so favourites survive a Home Assistant restart.
+        # Persistent storage so favourites survive a Home Assistant
+        # restart. The route's custom name is part of the key so two
+        # routes between the same stations do not share one file; the
+        # data stored under the historic nameless key migrates into the
+        # named file on first load (see async_load_tracked).
+        self.route_name = (route_name or "").strip()
+        self._store_key = _favourites_store_key(from_station, to_station, self.route_name)
+        self._legacy_store_key = _favourites_store_key(from_station, to_station, "")
         self._store: Store[dict[str, Any]] = Store(
-            hass, STORAGE_VERSION, f"{STORAGE_KEY}_{from_station}_{to_station}"
+            hass, STORAGE_VERSION, self._store_key
         )
 
         # Re-use Home Assistant's shared aiohttp client.
@@ -410,11 +436,27 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
     async def async_load_tracked(self) -> None:
         """Load the tracked-trips dict from disk."""
         data = await self._store.async_load()
+        if data is None and self._store_key != self._legacy_store_key:
+            # First start of a named route since 2.29.0: inherit the
+            # favourites it shared with every other route between the
+            # same stations under the old, nameless key. The old file is
+            # left alone, so an unnamed route on that pair keeps its own.
+            legacy: Store[dict[str, Any]] = Store(
+                self.hass, STORAGE_VERSION, self._legacy_store_key
+            )
+            data = await legacy.async_load()
+            if data is not None:
+                await self._store.async_save(data)
+                _LOGGER.info(
+                    "Copied favourites for %s → %s (%s) to the"
+                    " route's own store file",
+                    self.from_station, self.to_station, self.route_name,
+                )
         if isinstance(data, dict):
             # Backwards compatibility: an older version persisted a list.
             if isinstance(data.get("trips"), list):
                 now = time.time()
-                self.tracked_trips = {ctx: now for ctx in data["trips"]}
+                self.tracked_trips = dict.fromkeys(data["trips"], now)
             elif isinstance(data.get("trips"), dict):
                 self.tracked_trips = {k: float(v) for k, v in data["trips"].items()}
 
@@ -497,7 +539,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         trip = self.favourite_trip(ctx_recon)
         if trip is None:
             return None
-        moment = now or datetime.now(timezone.utc)
+        moment = now or datetime.now(UTC)
         lead = timedelta(minutes=FAV_TRACK_LEAD_MINUTES)
         grace = timedelta(minutes=FAV_TRACK_GRACE_MINUTES)
 
@@ -578,7 +620,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                 self._notify_favourite_listeners()
             return
 
-        moment = now or datetime.now(timezone.utc)
+        moment = now or datetime.now(UTC)
         pinned = list(self.tracked_trips)
         for ctx in list(self.favourite_positions):
             if ctx not in pinned:
@@ -857,7 +899,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         is within half an hour of the traveller's departure or still on
         their stretch.
         """
-        moment = now or datetime.now(timezone.utc)
+        moment = now or datetime.now(UTC)
         trips = self.data if isinstance(self.data, list) else []
         self._refresh_focus(trips, moment)
 
@@ -910,7 +952,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         """
         if self._last_consumers == 0:
             return
-        moment = now or datetime.now(timezone.utc)
+        moment = now or datetime.now(UTC)
         ends = self.service_day_end(moment)
         day = ends.date().isoformat()
         fresh = (
@@ -993,7 +1035,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                     self._composition_cache[train_number] = None
                     return None
                 data = await resp.json()
-        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, aiohttp.ClientError) as err:
             if not self._composition_warned:
                 self._composition_warned = True
                 _LOGGER.warning(
@@ -1098,7 +1140,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
             return num, comp
 
         results = await asyncio.gather(*(_fetch_and_store(n) for n in train_numbers))
-        results_map = {n: c for n, c in results}
+        results_map = dict(results)
 
         for trip in all_trips:
             for leg in trip.get("legs") or []:
@@ -1167,7 +1209,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
             next_params = dict(params)
             next_params["dateTime"] = (anchor + timedelta(minutes=1)).isoformat()
             try:
-                async with async_timeout.timeout(10):
+                async with asyncio.timeout(10):
                     async with self._session.get(
                         API_URL, headers=headers, params=next_params,
                     ) as response:
@@ -1178,7 +1220,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                             )
                             break
                         payload = await response.json()
-            except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            except (TimeoutError, aiohttp.ClientError) as err:
                 _LOGGER.debug("Train-type filter: follow-up search failed: %s", err)
                 break
 
@@ -1302,7 +1344,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
             # A filtered route may run up to two follow-up searches
             # inside this block, so it gets a correspondingly larger
             # budget. Unfiltered routes keep the old 20 seconds.
-            async with async_timeout.timeout(
+            async with asyncio.timeout(
                 40 if self.filter_train_types else 20
             ):
                 # 1) Standard trip query for the configured route.
@@ -1382,7 +1424,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                             if resp.status in (400, 404):
                                 return ("gone", ctx, None)
                             return ("skip", ctx, None)
-                    except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+                    except (TimeoutError, aiohttp.ClientError) as err:
                         _LOGGER.debug("Failed to fetch favourite %s: %s", ctx, err)
                         return ("skip", ctx, None)
 
@@ -1420,7 +1462,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                 # visible until the dedicated favourite-retention
                 # timer (``_expire_old_trips``) removes them, matching
                 # the documented "Favourite retention (hours)" option.
-                now_utc = datetime.now(timezone.utc)
+                now_utc = datetime.now(UTC)
                 _stale_after_dep = timedelta(minutes=1)
 
                 def _has_departed(trip: dict[str, Any]) -> bool:
@@ -1437,9 +1479,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                     if not iso:
                         return False
                     try:
-                        dep_dt = datetime.fromisoformat(
-                            str(iso).replace("Z", "+00:00")
-                        )
+                        dep_dt = datetime.fromisoformat(str(iso))
                     except (TypeError, ValueError):
                         return False
                     # v2.16.26: production always sees aware datetimes
@@ -1531,9 +1571,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                         break
                 if first_iso:
                     try:
-                        first_dt = datetime.fromisoformat(
-                            first_iso.replace("Z", "+00:00")
-                        )
+                        first_dt = datetime.fromisoformat(first_iso)
                     except (TypeError, ValueError):
                         first_dt = None
                     if first_dt is not None:
@@ -1568,7 +1606,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
 
                 # v2.28.0: the focus trip and its events, and the
                 # disruptions that started or ended on this route.
-                self._refresh_focus(all_trips, datetime.now(timezone.utc))
+                self._refresh_focus(all_trips, datetime.now(UTC))
                 if self.watch_disruptions:
                     self._refresh_route_disruptions()
 
@@ -1589,7 +1627,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
 
         except (UpdateFailed, ConfigEntryAuthFailed):
             raise
-        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, aiohttp.ClientError) as err:
             self._last_error_category = "network"
             self._note_unavailable(f"network error: {err}")
             self._maybe_raise_outage_repair()
@@ -1614,7 +1652,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
             return {}
         headers = {"Ocp-Apim-Subscription-Key": self.api_key}
         try:
-            async with async_timeout.timeout(20):
+            async with asyncio.timeout(20):
                 async with self._session.get(STATIONS_API_URL, headers=headers) as resp:
                     if resp.status != 200:
                         _LOGGER.warning(
@@ -1622,7 +1660,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                         )
                         return {}
                     data = await resp.json()
-        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, aiohttp.ClientError) as err:
             _LOGGER.warning("Stations API unreachable: %s", err)
             return {}
 
@@ -1674,7 +1712,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                 "returnGeometry": "true",
             }
             try:
-                async with async_timeout.timeout(60):
+                async with asyncio.timeout(60):
                     async with self._session.get(
                         PRORAIL_RAIL_URL, params=params,
                     ) as resp:
@@ -1685,7 +1723,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                             )
                             return None
                         page = await resp.json()
-            except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            except (TimeoutError, aiohttp.ClientError) as err:
                 _LOGGER.warning("ProRail rail network fetch failed: %s", err)
                 return None
             page_feats = (page or {}).get("features") or []
@@ -1745,7 +1783,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         }
         items: list[dict[str, Any]] = []
         try:
-            async with async_timeout.timeout(20):
+            async with asyncio.timeout(20):
                 async with self._session.get(
                     DISRUPTIONS_API_URL,
                     headers=headers,
@@ -1755,7 +1793,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                         items = parse_disruptions(await resp.json())
                     else:
                         _LOGGER.debug("Disruptions -> HTTP %s", resp.status)
-        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, aiohttp.ClientError) as err:
             _LOGGER.debug("Disruptions failed: %s", err)
 
         cache[lang] = {"at": time.monotonic(), "items": items}
@@ -1791,7 +1829,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         if self._dienstkaartje_resting():
             return None
         try:
-            async with async_timeout.timeout(20):
+            async with asyncio.timeout(20):
                 async with self._session.get(
                     url,
                     params=params or None,
@@ -1812,7 +1850,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                         _LOGGER.debug("Dienstkaartje %s -> HTTP %s", url, resp.status)
                         return None
                     return await resp.json()
-        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, aiohttp.ClientError) as err:
             _LOGGER.debug("Dienstkaartje %s failed: %s", url, err)
             return None
 
@@ -1867,7 +1905,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
             self.async_fetch_dienstkaartje(entry["username"]) for entry in followed
         ))
         out: list[dict[str, Any]] = []
-        for entry, profile in zip(followed, profiles):
+        for entry, profile in zip(followed, profiles, strict=True):
             if not profile:
                 continue
             # The role is the user's label, not the site's, so it is
@@ -1961,7 +1999,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
 
         headers = {"Ocp-Apim-Subscription-Key": self.api_key}
         try:
-            async with async_timeout.timeout(20):
+            async with asyncio.timeout(20):
                 async with self._session.get(
                     API_URL, headers=headers, params=params,
                 ) as response:
@@ -1976,7 +2014,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                         )
                         return [], "unavailable"
                     data = await response.json()
-        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, aiohttp.ClientError) as err:
             _LOGGER.debug("Search %s -> %s failed: %s", from_station, to_station, err)
             return [], "unavailable"
 
@@ -2003,9 +2041,14 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
 
         Live positions and journeys are properties of a train, not of a
         route, so two routes that happen to use the same train fetch it
-        once between them.
+        once between them. The bucket lives in its own sub-dict of
+        ``hass.data[DOMAIN]`` so unloading the entry can drop the caches
+        wholesale (see ``async_unload_entry``) while keeping the
+        process-lifetime registrations (WS commands, static paths).
         """
-        bucket: dict[str, Any] = self.hass.data.setdefault(DOMAIN, {})
+        bucket: dict[str, Any] = self.hass.data.setdefault(DOMAIN, {}).setdefault(
+            "shared_cache", {}
+        )
         return bucket
 
     async def async_fetch_vehicles(self) -> dict[str, dict[str, Any]]:
@@ -2041,7 +2084,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                 VIRTUAL_TRAIN_VEHICLE_FALLBACK_URL,
             ):
                 try:
-                    async with async_timeout.timeout(15):
+                    async with asyncio.timeout(15):
                         async with self._session.get(url, headers=headers) as resp:
                             if resp.status != 200:
                                 _LOGGER.debug(
@@ -2049,7 +2092,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                                 )
                                 continue
                             payload = await resp.json()
-                except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+                except (TimeoutError, aiohttp.ClientError) as err:
                     _LOGGER.debug("Vehicle feed %s failed: %s", url, err)
                     continue
                 index = vehicle_index(payload)
@@ -2123,7 +2166,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         headers = {"Ocp-Apim-Subscription-Key": self.api_key}
         stops: list[dict[str, Any]] = []
         try:
-            async with async_timeout.timeout(15):
+            async with asyncio.timeout(15):
                 async with self._session.get(
                     JOURNEY_API_URL,
                     headers=headers,
@@ -2135,7 +2178,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                         _LOGGER.debug(
                             "Journey %s -> HTTP %s", key, resp.status,
                         )
-        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, aiohttp.ClientError) as err:
             _LOGGER.debug("Journey %s failed: %s", key, err)
 
         now = time.monotonic()
@@ -2182,7 +2225,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         if blocked is not None and time.monotonic() < float(blocked):
             return None
         try:
-            async with async_timeout.timeout(10):
+            async with asyncio.timeout(10):
                 async with self._session.get(
                     ARCGIS_TREINEN_URL,
                     params={
@@ -2200,7 +2243,7 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                         self._note_arcgis_failure(bucket, f"HTTP {resp.status}")
                         return None
                     data = await resp.json()
-        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, aiohttp.ClientError) as err:
             _LOGGER.debug("ArcGIS fetch %s failed: %s", target, err)
             self._note_arcgis_failure(bucket, str(err))
             return None
@@ -2265,14 +2308,14 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         if anchor_iso:
             params["dateTime"] = anchor_iso
         try:
-            async with async_timeout.timeout(15):
+            async with asyncio.timeout(15):
                 async with self._session.get(
                     url, headers=headers, params=params or None,
                 ) as resp:
                     if resp.status != 200:
                         return None
                     data = await resp.json()
-        except (aiohttp.ClientError, asyncio.TimeoutError):
+        except (TimeoutError, aiohttp.ClientError):
             return None
         payload = (data or {}).get("payload") or data or {}
         station_code = (payload.get("station") or "").upper()

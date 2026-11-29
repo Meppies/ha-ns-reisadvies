@@ -6,7 +6,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from custom_components.ns_reisadvies import (
-    _ws_track_train_poll, _ws_track_train_start, _ws_track_train_stop,
+    _ws_track_train_poll,
+    _ws_track_train_start,
+    _ws_track_train_stop,
     _ws_train_progress,
 )
 

@@ -109,8 +109,8 @@ async def test_sensor_excludes_trips_from_recorder(hass) -> None:
 
 async def test_track_trip_raises_on_empty_ctx_recon(hass) -> None:
     """Silver/Gold action-exceptions: empty ctx_recon → translated error."""
-    from homeassistant.exceptions import ServiceValidationError
     import pytest as _pytest
+    from homeassistant.exceptions import ServiceValidationError
 
     coord = _stub_coordinator(hass, data=None)
     coord.track_trip = MagicMock()  # so we can detect it was NOT called
@@ -121,8 +121,8 @@ async def test_track_trip_raises_on_empty_ctx_recon(hass) -> None:
 
 
 async def test_untrack_trip_raises_on_whitespace_ctx_recon(hass) -> None:
-    from homeassistant.exceptions import ServiceValidationError
     import pytest as _pytest
+    from homeassistant.exceptions import ServiceValidationError
 
     coord = _stub_coordinator(hass, data=None)
     coord.untrack_trip = MagicMock()

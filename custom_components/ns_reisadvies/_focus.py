@@ -23,6 +23,7 @@ or heading for, and how far along the traveller's stretch it is.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from itertools import pairwise
 from math import asin, cos, radians, sin, sqrt
 from typing import Any
 
@@ -131,7 +132,7 @@ def trip_identity(trip: dict[str, Any] | None) -> str | None:
 def _minutes(later: datetime | None, earlier: datetime | None) -> int | None:
     if later is None or earlier is None:
         return None
-    return int(round((later - earlier).total_seconds() / 60))
+    return round((later - earlier).total_seconds() / 60)
 
 
 def transfers_of(trip: dict[str, Any]) -> list[dict[str, Any]]:
@@ -145,7 +146,7 @@ def transfers_of(trip: dict[str, Any]) -> list[dict[str, Any]]:
     """
     legs = _boarded_legs(trip)
     out: list[dict[str, Any]] = []
-    for earlier, later in zip(legs, legs[1:]):
+    for earlier, later in pairwise(legs):
         arrive = (earlier.get("destination") or {})
         leave = (later.get("origin") or {})
         margin = _minutes(_when(leave), _when(arrive))
@@ -416,7 +417,7 @@ def live_facts(
 
     current: str | None = None
     if abs(index - round(index)) < 1e-9:
-        stop = stops[int(round(index))]
+        stop = stops[round(index)]
         if stop.get("status") != "PASSING":
             current = stop.get("name")
     standing = speed_kmh is None or speed_kmh < STANDING_KMH
@@ -567,6 +568,8 @@ def disruption_events(
                 "summary": item.get("summary"),
                 "extra_travel_time": item.get("extra_travel_time"),
             }))
-    for disruption_id in sorted(previous_ids - set(current)):
-        out.append(("disruption_ended", {"id": disruption_id}))
+    out.extend(
+        ("disruption_ended", {"id": disruption_id})
+        for disruption_id in sorted(previous_ids - set(current))
+    )
     return out

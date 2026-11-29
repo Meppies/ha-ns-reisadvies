@@ -3,12 +3,13 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-import pytest
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.ns_reisadvies.config_flow import NSRouteSubentryFlowHandler
 from custom_components.ns_reisadvies.const import (
-    CONF_FROM_STATION, CONF_TO_STATION, SUBENTRY_TYPE_ROUTE,
+    CONF_FROM_STATION,
+    CONF_TO_STATION,
+    SUBENTRY_TYPE_ROUTE,
 )
 
 
@@ -55,7 +56,7 @@ async def test_user_unknown_station_shows_form_with_error():
     f = _mk()
     await f.async_step_user(user_input={CONF_FROM_STATION: "Atlantis", CONF_TO_STATION: "Hilversum"})
     f.async_show_form.assert_called_once()
-    args, kwargs = f.async_show_form.call_args
+    _, kwargs = f.async_show_form.call_args
     assert kwargs["errors"][CONF_FROM_STATION] == "unknown_station"
 
 

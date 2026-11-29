@@ -4,6 +4,38 @@ All notable changes to this integration will be documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.29.0] — 2026-11-29
+
+### Fixed — robustness after a review
+
+- **Works without `async-timeout`.** The integration imported the
+  `async_timeout` package, which Home Assistant 2026 no longer ships; it
+  now uses Python's own `asyncio.timeout`.
+- **Reloads leave nothing behind.** The weekly rail-network refresh is
+  tied to the config entry and starts again after a reload, instead of
+  stopping for good after the first one. Cached train positions,
+  journeys and disruptions are dropped on unload, so a reload fetches
+  fresh data, and open live-map sessions are closed.
+- **No more database rows from the live map.** An open map dialog used
+  to write short-lived `device_tracker` states several times a minute,
+  which the recorder stored and nothing read. The map now gets
+  everything over its own connection.
+- **Two named routes between the same stations keep their own
+  favourites.** "To work" and "Back" used to share one favourites file;
+  each named route now has its own and takes over the old file's
+  favourites once.
+- **A hub without routes loads cleanly**, with every platform set up
+  empty instead of one of them retrying for ever.
+- **`ns_reisadvies.refresh_rail_cache` is always available**, also
+  while the integration is not loaded; with no route loaded it says so.
+
+### Changed
+
+- Brand images stay in `custom_components/ns_reisadvies/brand/`, where
+  Home Assistant and the Marketplace read them; the quality-scale file
+  says exactly what is and is not done.
+- Code checked with ruff in CI.
+
 ## [2.28.0] — 2026-11-21
 
 ### Added — sensors, binary sensors and events for automations

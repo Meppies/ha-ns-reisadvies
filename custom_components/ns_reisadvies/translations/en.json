@@ -232,9 +232,11 @@
     },
     "empty_ctx_recon": {
       "message": "ctx_recon must be a non-empty string."
+    },
+    "no_route_loaded": {
+      "message": "No NS Reisadvies route is loaded. Add a route (or wait until the integration has finished loading) and try again."
     }
   },
-  "issues": {},
   "entity": {
     "sensor": {
       "trips": {

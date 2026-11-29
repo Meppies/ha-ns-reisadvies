@@ -1006,7 +1006,9 @@ in the integration root and is kept honest as work progresses
 
 - Issues / feature requests:
   <https://github.com/Meppies/ha-ns-reisadvies/issues>
-- Brand assets live in
+- Brand assets (`icon.png` + `icon@2x.png`) ship with the integration in
+  `custom_components/ns_reisadvies/brand/`, where Home Assistant and the
+  Marketplace read them for a custom integration. They are not in
   [home-assistant/brands](https://github.com/home-assistant/brands).
 - Tests run with `pytest tests/` from the repo root (requires
   `homeassistant`, `pytest`, `pytest-asyncio`, `pytest-homeassistant-custom-component`).

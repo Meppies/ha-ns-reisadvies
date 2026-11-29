@@ -1,7 +1,6 @@
 """Tests for the NSUpdateCoordinator + helpers."""
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -42,6 +41,9 @@ def _make_coord(hass: HomeAssistant, **kwargs) -> NSUpdateCoordinator:
 
 async def test_track_trip_pins_a_ctx_recon(hass: HomeAssistant) -> None:
     coord = _make_coord(hass)
+    # Pinning is the subject here; stub the refresh side effect so the
+    # test leaves no debouncer timer behind for the fixture to trip on.
+    coord.async_request_refresh = AsyncMock()
     coord.track_trip("ABC123")
     assert "ABC123" in coord.tracked_trips
 
@@ -55,6 +57,7 @@ async def test_track_trip_ignores_empty_input(hass: HomeAssistant) -> None:
 
 async def test_track_trip_is_idempotent(hass: HomeAssistant) -> None:
     coord = _make_coord(hass)
+    coord.async_request_refresh = AsyncMock()  # no debouncer timer left behind
     coord.track_trip("XYZ")
     first_ts = coord.tracked_trips["XYZ"]
     coord.track_trip("XYZ")  # duplicate, should not change timestamp
@@ -63,6 +66,7 @@ async def test_track_trip_is_idempotent(hass: HomeAssistant) -> None:
 
 async def test_untrack_trip_removes(hass: HomeAssistant) -> None:
     coord = _make_coord(hass)
+    coord.async_request_refresh = AsyncMock()  # no debouncer timer left behind
     coord.tracked_trips = {"A": time.time(), "B": time.time()}
     coord.untrack_trip("A")
     assert "A" not in coord.tracked_trips
@@ -258,7 +262,7 @@ async def test_validate_api_key_network_error(hass: HomeAssistant) -> None:
 
 async def test_validate_api_key_timeout(hass: HomeAssistant) -> None:
     fake_session = MagicMock()
-    fake_session.get = MagicMock(side_effect=asyncio.TimeoutError())
+    fake_session.get = MagicMock(side_effect=TimeoutError())
     with patch(
         "custom_components.ns_reisadvies.coordinator.async_get_clientsession",
         return_value=fake_session,

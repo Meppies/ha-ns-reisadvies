@@ -45,19 +45,8 @@ class NSRuntimeData:
     # Active live-train-map WebSocket sessions. Keyed by session_id.
     live_sessions: dict[str, dict[str, Any]] = field(default_factory=dict)
 
-    # One-shot guards: True after the corresponding registration ran in
-    # this HA process. Survives reloads of this entry because
-    # async_unload doesn't reset these (they're per-HA registrations).
-    ws_registered: bool = False
-    rail_refresh_scheduled: bool = False
-    static_paths_registered: bool = False
-    card_url_registered: bool = False
-
 
 # Aliased ConfigEntry that exposes ``runtime_data`` typed as
 # ``NSRuntimeData``. HA's ConfigEntry is generic; integrations type their
-# runtime_data via an alias for full mypy support. Annotated as
-# ``TypeAlias`` so mypy --strict treats it as a type, not a runtime value.
-from typing import TypeAlias  # noqa: E402
-
-NSConfigEntry: TypeAlias = ConfigEntry[NSRuntimeData]
+# runtime_data via an alias for full mypy support.
+type NSConfigEntry = ConfigEntry[NSRuntimeData]

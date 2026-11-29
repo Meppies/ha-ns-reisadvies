@@ -7,7 +7,7 @@ when something needs it, and that events fire for real changes only.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 from homeassistant.core import HomeAssistant, callback
@@ -46,7 +46,7 @@ def _coord(hass: HomeAssistant, **kw) -> NSUpdateCoordinator:
 
 
 def _at(minutes: int) -> str:
-    return (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat()
+    return (datetime.now(UTC) + timedelta(minutes=minutes)).isoformat()
 
 
 def _trip(ctx: str, dep: int, arr: int, *, track: str = "3", delay: int = 0,
@@ -95,7 +95,7 @@ async def test_the_focus_is_the_next_departure_without_a_favourite(
     hass: HomeAssistant,
 ) -> None:
     coord = _coord(hass)
-    coord._refresh_focus([_trip("A", 8, 20), _trip("B", 38, 50)], datetime.now(timezone.utc))
+    coord._refresh_focus([_trip("A", 8, 20), _trip("B", 38, 50)], datetime.now(UTC))
     assert coord.focus["identity"] == "A" and coord.focus_source == "next"
     assert coord.focus["platform"] == "3"
 
@@ -103,7 +103,7 @@ async def test_the_focus_is_the_next_departure_without_a_favourite(
 async def test_a_pinned_favourite_takes_the_focus(hass: HomeAssistant) -> None:
     coord = _coord(hass)
     coord.tracked_trips = {"B": 0.0}
-    coord._refresh_focus([_trip("A", 8, 20), _trip("B", 38, 50)], datetime.now(timezone.utc))
+    coord._refresh_focus([_trip("A", 8, 20), _trip("B", 38, 50)], datetime.now(UTC))
     assert coord.focus["identity"] == "B" and coord.focus_source == "favourite"
 
 
@@ -112,11 +112,11 @@ async def test_the_first_look_is_not_news(hass: HomeAssistant) -> None:
     seen = _events(hass)
     coord = _coord(hass)
     coord.tracked_trips = {"A": 0.0}
-    coord._refresh_focus([_trip("A", -10, 20)], datetime.now(timezone.utc))
+    coord._refresh_focus([_trip("A", -10, 20)], datetime.now(UTC))
     await hass.async_block_till_done()
     assert seen == []
     # ...and it is remembered, so the next look does not fire it either.
-    coord._refresh_focus([_trip("A", -10, 20)], datetime.now(timezone.utc))
+    coord._refresh_focus([_trip("A", -10, 20)], datetime.now(UTC))
     await hass.async_block_till_done()
     assert seen == []
 
@@ -128,7 +128,7 @@ async def test_a_platform_change_is_fired_on_the_bus_and_to_listeners(
     coord = _coord(hass)
     heard: list = []
     remove = coord.async_add_event_listener(lambda kind, data: heard.append(kind))
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     coord._refresh_focus([_trip("A", 8, 20, track="3")], now)
     coord._refresh_focus([_trip("A", 8, 20, track="5")], now)
     await hass.async_block_till_done()
@@ -149,7 +149,7 @@ async def test_the_focus_moving_on_still_reports_the_departure(
     one that left still gets its "departed"."""
     seen = _events(hass)
     coord = _coord(hass)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     trips = [_trip("A", 1, 20), _trip("B", 31, 50)]
     coord._refresh_focus(trips, now)
     assert coord.focus["identity"] == "A"
@@ -256,20 +256,20 @@ async def test_no_request_far_from_the_trip_or_with_the_option_off(
 async def test_no_times_means_no_window(hass: HomeAssistant) -> None:
     coord = _coord(hass)
     coord.focus = {"departure": None, "arrival": None}
-    assert coord._live_window_open(datetime.now(timezone.utc)) is False
+    assert coord._live_window_open(datetime.now(UTC)) is False
 
 
 async def test_the_tick_callback_refreshes(hass: HomeAssistant) -> None:
     coord = _coord(hass)
     coord.async_refresh_focus_live = AsyncMock()
-    await coord._async_focus_tick(datetime.now(timezone.utc))
+    await coord._async_focus_tick(datetime.now(UTC))
     coord.async_refresh_focus_live.assert_awaited_once()
 
 
 async def test_the_event_memory_does_not_grow_forever(hass: HomeAssistant) -> None:
     coord = _coord(hass)
     coord._events_fired = {f"x{n}" for n in range(600)}
-    coord._refresh_focus([], datetime.now(timezone.utc))
+    coord._refresh_focus([], datetime.now(UTC))
     assert coord._events_fired == set()
 
 
@@ -309,7 +309,7 @@ def _binary(coord, key):
 async def test_focus_sensors_read_the_focus(hass: HomeAssistant) -> None:
     coord = _coord(hass)
     coord.last_update_success = True
-    coord._refresh_focus([_trip("A", 8, 20, delay=2, track="5")], datetime.now(timezone.utc))
+    coord._refresh_focus([_trip("A", 8, 20, delay=2, track="5")], datetime.now(UTC))
     departure = _sensor(coord, "departure")
     assert departure.entity_id == "sensor.ns_werk_departure"
     assert departure.unique_id == "r_departure"
@@ -392,7 +392,7 @@ async def test_binary_sensors(hass: HomeAssistant) -> None:
     assert _binary(coord, "cancelled").is_on is None
     assert _binary(coord, "at_station").is_on is None
     coord._refresh_focus([_trip("A", 8, 20, track="5", delay=3, status="CANCELLED")],
-                         datetime.now(timezone.utc))
+                         datetime.now(UTC))
     assert _binary(coord, "cancelled").is_on is True
     assert _binary(coord, "delayed").is_on is True
     changed = _binary(coord, "platform_changed")
@@ -446,6 +446,9 @@ async def test_the_event_entity_records_what_happened(hass: HomeAssistant) -> No
     entity._on_event("something_else", {})
     entity._handle_coordinator_update()
     entity.async_write_ha_state.assert_called_once()
+    # The entity registered itself as a focus consumer, which armed the
+    # minute tick; stand it down so the fixture tears down timer-clean.
+    coord.async_stop_focus_tick()
 
 
 # --------------------------------------------------------------------
@@ -536,11 +539,26 @@ async def test_setups_survive_an_old_home_assistant(hass: HomeAssistant) -> None
     assert len(added) == 3
 
 
-async def test_setups_wait_for_the_hub(hass: HomeAssistant) -> None:
+async def test_setups_tolerate_no_runtime_and_no_routes(
+    hass: HomeAssistant,
+) -> None:
+    """No runtime or no routes → the platform sets up empty.
+
+    A hub whose user removed every route is a legitimate state (v2.29.0).
+    ConfigEntryNotReady is never raised: Home Assistant does not retry it
+    from a forwarded platform, it only logs an error.
+    """
     entry = MagicMock()
     entry.runtime_data = None
-    assert await bs_platform.async_setup_entry(hass, entry, MagicMock()) is False
-    assert await event_platform.async_setup_entry(hass, entry, MagicMock()) is False
+    add = MagicMock()
+    assert await bs_platform.async_setup_entry(hass, entry, add) is True
+    assert await event_platform.async_setup_entry(hass, entry, add) is True
+    add.assert_not_called()
+
+    entry.runtime_data = MagicMock()
+    entry.runtime_data.coordinators = {}
+    assert await bs_platform.async_setup_entry(hass, entry, MagicMock()) is True
+    assert await event_platform.async_setup_entry(hass, entry, MagicMock()) is True
 
 
 def test_route_ids_match_the_sensor_platform() -> None:
@@ -613,14 +631,14 @@ async def test_the_tick_also_looks_up_the_last_train(hass: HomeAssistant) -> Non
     coord = _coord(hass)
     coord.async_refresh_focus_live = AsyncMock()
     coord.async_refresh_last_train = AsyncMock()
-    await coord._async_focus_tick(datetime.now(timezone.utc))
+    await coord._async_focus_tick(datetime.now(UTC))
     coord.async_refresh_last_train.assert_awaited_once()
 
 
 async def test_the_focus_refresh_fills_the_train_after(hass: HomeAssistant) -> None:
     coord = _coord(hass, minutes_to_station=8)
     coord._refresh_focus([_trip("A", 20, 35), _trip("B", 50, 65)],
-                         datetime.now(timezone.utc))
+                         datetime.now(UTC))
     assert coord.following["train"] == "IC 1537"
     assert coord.focus["leave_at"] is not None
 
@@ -643,7 +661,7 @@ async def test_a_search_for_times_only_skips_the_extras(hass: HomeAssistant) -> 
 async def test_the_new_sensors_read_their_own_trip(hass: HomeAssistant) -> None:
     coord = _coord(hass, minutes_to_station=8)
     coord._refresh_focus([_trip("A", 20, 35, track="5"), _trip("B", 50, 65)],
-                         datetime.now(timezone.utc))
+                         datetime.now(UTC))
     coord.last_train = {"departure": coord.following["departure"], "train": "IC 9",
                         "train_number": "9", "platform": "1", "departure_delay": 0,
                         "arrival": None, "transfers": 0}
@@ -668,7 +686,7 @@ async def test_the_new_binary_sensors(hass: HomeAssistant) -> None:
     coord = _coord(hass, minutes_to_station=8)
     trip = _trip("A", 5, 20)
     trip["legs"][0]["composition"] = {"numberOfParts": 3, "plannedNumberOfParts": 6}
-    coord._refresh_focus([trip], datetime.now(timezone.utc))
+    coord._refresh_focus([trip], datetime.now(UTC))
     assert _binary(coord, "time_to_leave").is_on is True
     assert _binary(coord, "time_to_leave").extra_state_attributes["minutes_to_station"] == 8
     shorter = _binary(coord, "shorter_train")
