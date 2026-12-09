@@ -344,7 +344,7 @@ async def test_the_important_sensors_are_on_and_the_rest_off() -> None:
     enabled = {d.key for d in FOCUS_SENSORS if d.entity_registry_enabled_default}
     assert enabled == {"departure", "arrival", "platform", "arrival_platform",
                        "leave_at", "following_departure", "last_departure",
-                       "next_station", "speed", "progress"}
+                       "next_station", "speed", "progress", "line_number"}
     live = {d.key for d in FOCUS_SENSORS if d.live}
     assert live == {"next_station", "current_station", "speed", "heading",
                     "progress", "remaining_distance"}

@@ -341,3 +341,23 @@ async def test_clearing_the_field_removes_the_key() -> None:
     })
     data = f.async_create_entry.call_args.kwargs["data"]
     assert CONF_FILTER_TRAIN_TYPES not in data
+
+
+def test_a_line_number_filters_like_a_train_type() -> None:
+    """Timetable 2027: IC5 keeps only trips on that line; IC still keeps every Intercity."""
+    from custom_components.ns_reisadvies._filter import (
+        apply_train_type_filter,
+        train_types_in,
+    )
+
+    def trip(line: str | None) -> dict:
+        product = {"categoryCode": "IC", "shortCategoryName": "IC", "number": "528"}
+        if line:
+            product["lineNumber"] = line
+        return {"legs": [{"product": product}]}
+
+    trips = [trip("IC5"), trip("IC15"), trip(None)]
+    assert apply_train_type_filter(trips, ["ic5"]) == [trips[0]]
+    assert apply_train_type_filter(trips, ["IC5", "IC15"]) == trips[:2]
+    assert apply_train_type_filter(trips, ["IC"]) == trips
+    assert train_types_in(trips) == ["IC", "IC15", "IC5"]

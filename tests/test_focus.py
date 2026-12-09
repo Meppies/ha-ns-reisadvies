@@ -481,6 +481,15 @@ def test_a_summary_carries_just_enough() -> None:
     assert facts["train"] == "IC 1537" and facts["platform"] == "7"
     assert facts["departure_delay"] == 2
     assert set(facts) == {"departure", "planned_departure", "arrival", "train",
-                          "train_number", "platform", "departure_delay", "transfers",
-                          "travel_time", "cancelled"}
+                          "train_number", "line_number", "platform", "departure_delay",
+                          "transfers", "travel_time", "cancelled"}
     assert summary(None, NOW) == {}
+
+
+def test_the_line_number_comes_from_the_planner_when_ns_gives_one() -> None:
+    """Timetable 2027: NS adds product.lineNumber; international trains have none."""
+    trip = _trip("CTX", 12, 30)
+    assert departure_facts(trip, NOW)["line_number"] is None
+    trip["legs"][0]["product"]["lineNumber"] = "IC15"
+    assert departure_facts(trip, NOW)["line_number"] == "IC15"
+    assert summary(trip, NOW)["line_number"] == "IC15"

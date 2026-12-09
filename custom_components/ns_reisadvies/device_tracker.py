@@ -235,6 +235,7 @@ class NSFavouriteTracker(CoordinatorEntity[NSUpdateCoordinator], TrackerEntity):
             "favourite_ctx": record.get("ctx_recon"),
             "train_number": record.get("train_number") or None,
             "train_type": product.get("shortCategoryName") or product.get("displayName"),
+            "line_number": product.get("lineNumber") or None,
             "operator": product.get("operatorName"),
             "leg_origin": record.get("origin"),
             "leg_destination": record.get("destination"),

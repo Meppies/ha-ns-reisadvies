@@ -192,16 +192,14 @@ def apply_window_filter(
 
 
 def leg_category_codes(leg: dict[str, Any]) -> set[str]:
-    """Upper-case NS category codes for one leg.
+    """Upper-case NS category codes and line number (IC, SPR, IC5) for one leg.
 
-    Empty for a leg with no product (walking, and the transfer legs NS
-    sometimes returns), which is what marks a leg as "not boarded" for
-    the train-type filter.
+    Empty for a leg with no product (walking, transfer legs), which marks it "not boarded".
     """
     product = leg.get("product") or {}
     codes = {
         str(product.get(key) or "").strip().upper()
-        for key in ("categoryCode", "shortCategoryName")
+        for key in ("categoryCode", "shortCategoryName", "lineNumber")
     }
     codes.discard("")
     return codes

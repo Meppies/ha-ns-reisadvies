@@ -245,6 +245,8 @@ def departure_facts(
         "train_number": str(product.get("number")) if product.get("number") else None,
         "train": f"{code} {product.get('number') or ''}".strip() or None,
         "train_type": product.get("displayName") or product.get("longCategoryName") or code or None,
+        # NS line number (timetable 2027 onwards, e.g. IC5); absent on international trains.
+        "line_number": product.get("lineNumber") or None,
         "operator": product.get("operatorName"),
         "direction": first.get("direction"),
         "origin": origin.get("name"),
@@ -350,7 +352,7 @@ def summary(trip: dict[str, Any] | None, now: datetime) -> dict[str, Any]:
     return {
         key: facts.get(key)
         for key in ("departure", "planned_departure", "arrival", "train",
-                    "train_number", "platform", "departure_delay", "transfers",
+                    "train_number", "line_number", "platform", "departure_delay", "transfers",
                     "travel_time", "cancelled")
     }
 

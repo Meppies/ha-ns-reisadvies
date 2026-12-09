@@ -4,6 +4,47 @@ All notable changes to this integration will be documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.31.0] — 2026-12-09
+
+### Added — NS line numbers (timetable 2027)
+
+- From 13 December 2026 NS gives every domestic train a line number
+  (`IC5`, `S75`, `ICD38`; regional operators use `RS12`, `RE18`). The
+  planner returns it as `product.lineNumber`, and the card now shows it
+  as a badge in front of the train, in the live-map header and on the
+  train on the live map.
+- `sensor.<route>_line_number`, `line_number` in the journey event
+  payload and on the favourite device tracker. International trains
+  have no line number; the value is then empty.
+- **A route for one line.** The train-type filter of a route also
+  accepts line numbers: type `IC5` to keep only trips on that line. The
+  `available_train_types` attribute lists the lines a route sees.
+- **Search card:** a line-number field (`IC5`, or several separated by
+  a space); YAML option `lines`. NS itself cannot be searched by line
+  number, so the two stations stay required and the line narrows the
+  answer.
+
+### Fixed
+
+- **Live map showed `UNKN` on the train.** The NS vehicle feed reports
+  the type `UNKNOWN` for some trains, and the card preferred that over
+  the planner's own category. The line number or category of the leg
+  now comes first, and an unknown feed type is never shown.
+- **Station fields start empty.** Home Assistant pre-selected the first
+  station (`'s-Hertogenbosch`) in a new route, which made the field
+  look like a plain drop-down. Click the field and type part of the
+  name to filter. An empty station is reported as an error.
+- **Maastricht Brightlands** (the new name of Maastricht Randwyck since
+  30 November 2026) is accepted as a station; the old name still works.
+
+### Removed
+
+- **Dienstkaartje.** The dormant feature that shipped in 2.27.0 is
+  taken out completely: code, options, card, translations and tests.
+  It never ran in a release (`DIENSTKAARTJE_AVAILABLE` was `False`), so
+  no entity or option disappears from an installation. It comes back
+  when its author has agreed to the use.
+
 ## [2.30.0] — 2026-11-29
 
 ### Added — disruptions you can trigger on

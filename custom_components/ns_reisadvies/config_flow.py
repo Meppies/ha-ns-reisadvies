@@ -38,8 +38,6 @@ from homeassistant.util import slugify
 
 from .const import (
     CONF_API_KEY,
-    CONF_DIENSTKAARTJE,
-    CONF_DIENSTKAARTJE_USERS,
     CONF_DISRUPTIONS,
     CONF_FAV_HOURS,
     CONF_FAV_TRACK_SECONDS,
@@ -60,8 +58,6 @@ from .const import (
     CONF_TO_STATION,
     CONF_TRACK_FAVOURITES,
     CONFIG_ENTRY_VERSION,
-    DEFAULT_DIENSTKAARTJE,
-    DEFAULT_DIENSTKAARTJE_USERS,
     DEFAULT_DISRUPTIONS,
     DEFAULT_FAV_HOURS,
     DEFAULT_FAV_TRACK_SECONDS,
@@ -73,7 +69,6 @@ from .const import (
     DEFAULT_LIVE_TRAIN_MAP,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TRACK_FAVOURITES,
-    DIENSTKAARTJE_AVAILABLE,
     DOMAIN,
     FAV_TRACK_SECONDS_MAX,
     FAV_TRACK_SECONDS_MIN,
@@ -91,8 +86,16 @@ _API_KEY_SELECTOR = TextSelector(
 _LOGGER = logging.getLogger(__name__)
 
 
+def _station_field(key: str, current: str | None = None) -> vol.Required:
+    """Required station field that starts empty instead of on the first station.
+
+    Without a suggested value the frontend pre-selects the first option of a required select.
+    """
+    return vol.Required(key, description={"suggested_value": current or ""})
+
+
 def _station_selector() -> SelectSelector:
-    """Type-to-filter combo box rendered by ha-picker-combo-box."""
+    """Picker with a search box: click the field and type part of a station name."""
     return SelectSelector(
         SelectSelectorConfig(
             options=STATIONS,
@@ -219,9 +222,9 @@ def _validate_route(
     raw_name = (user_input.get(CONF_ROUTE_NAME) or "").strip()
     lookup = {s.lower(): s for s in STATIONS}
 
-    if raw_from and raw_from.lower() not in lookup:
+    if raw_from.lower() not in lookup:
         errors[CONF_FROM_STATION] = "unknown_station"
-    if raw_to and raw_to.lower() not in lookup:
+    if raw_to.lower() not in lookup:
         errors[CONF_TO_STATION] = "unknown_station"
 
     if not errors and raw_from and raw_to and raw_from.lower() == raw_to.lower():
@@ -377,8 +380,8 @@ class NSReisadviesConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema({
             vol.Required(CONF_API_KEY): _API_KEY_SELECTOR,
-            vol.Required(CONF_FROM_STATION): _station_selector(),
-            vol.Required(CONF_TO_STATION): _station_selector(),
+            _station_field(CONF_FROM_STATION): _station_selector(),
+            _station_field(CONF_TO_STATION): _station_selector(),
         })
 
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
@@ -559,13 +562,11 @@ class NSRouteSubentryFlowHandler(ConfigSubentryFlow):
                 CONF_ROUTE_NAME,
                 description={"suggested_value": defaults.get(CONF_ROUTE_NAME)},
             ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
-            vol.Required(
-                CONF_FROM_STATION,
-                default=defaults.get(CONF_FROM_STATION, vol.UNDEFINED),
+            _station_field(
+                CONF_FROM_STATION, defaults.get(CONF_FROM_STATION),
             ): _station_selector(),
-            vol.Required(
-                CONF_TO_STATION,
-                default=defaults.get(CONF_TO_STATION, vol.UNDEFINED),
+            _station_field(
+                CONF_TO_STATION, defaults.get(CONF_TO_STATION),
             ): _station_selector(),
             # v2.28.0: how long it takes to get to the departure station —
             # walking, cycling, bus or car — for the "leave at" and "time
@@ -812,28 +813,4 @@ class NSReisadviesOptionsFlowHandler(config_entries.OptionsFlow):
                 ),
             ),
         })
-
-        # Dienstkaartje (v2.27.0). Off by default, and useless until
-        # someone is named: the integration asks after the people in
-        # that list and nobody else. Not offered at all for now —
-        # dienstkaartje.nl is somebody's hobby server, and we have
-        # asked its author whether this use is welcome before sending
-        # traffic their way. See DIENSTKAARTJE_AVAILABLE.
-        if DIENSTKAARTJE_AVAILABLE:
-            schema = schema.extend({
-                vol.Required(
-                    CONF_DIENSTKAARTJE,
-                    default=bool(
-                        self._read(CONF_DIENSTKAARTJE, DEFAULT_DIENSTKAARTJE)
-                    ),
-                ): bool,
-                vol.Optional(
-                    CONF_DIENSTKAARTJE_USERS,
-                    default=str(
-                        self._read(
-                            CONF_DIENSTKAARTJE_USERS, DEFAULT_DIENSTKAARTJE_USERS,
-                        ) or ""
-                    ),
-                ): str,
-            })
         return schema

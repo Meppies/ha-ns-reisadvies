@@ -71,14 +71,14 @@
                 "filter_time": "Tijdstip",
                 "filter_window_minutes": "Marge rondom de gekozen tijd (± minuten)",
                 "filter_date": "Specifieke datum",
-                "filter_train_types": "Treintypes"
+                "filter_train_types": "Treintypes of lijnnummers"
               },
               "data_description": {
                 "filter_days": "Kies één of meerdere weekdagen. Zodra de geselecteerde dag van vandaag voorbij is, springt de sensor naar de volgende geselecteerde dag. Leeg laten betekent: elke dag.",
                 "filter_time": "Ankermoment voor de reis-zoekopdracht. Werkt samen met de marge-slider hieronder. Leeg laten betekent: gebruik de huidige tijd.",
                 "filter_window_minutes": "Hoeveel minuten vóór en na de gekozen tijd in de resultaten blijven. 0 betekent: laat alleen reizen op of ná het ankermoment zien.",
                 "filter_date": "Pin de route op één specifieke datum. Dag-van-de-week en doorrol-gedrag worden overgeslagen — de sensor wordt leeg zodra die datum plus de marge voorbij is.",
-                "filter_train_types": "Beperk deze route tot een of meer NS-treincategorieën. Een reis blijft alleen staan als élke trein erin van een gekozen type is: kies je Intercity en Intercity direct, dan valt een reis met een sprinter erin af. Laat leeg om alle types toe te staan. Gepinde favorieten blijven altijd staan, ongeacht hun type. Andere codes kun je zelf intypen; het attribuut available_train_types op de sensor laat zien welke codes deze route echt rijdt."
+                "filter_train_types": "Beperk deze route tot een of meer NS-treincategorieën. Een reis blijft alleen staan als élke trein erin van een gekozen type is: kies je Intercity en Intercity direct, dan valt een reis met een sprinter erin af. Laat leeg om alle types toe te staan. Gepinde favorieten blijven altijd staan, ongeacht hun type. Andere codes kun je zelf intypen; het attribuut available_train_types op de sensor laat zien welke codes deze route echt rijdt. Een lijnnummer kan ook: typ IC5 of S75 om alleen reizen met die lijn te houden (NS-lijnnummers, vanaf 13 december 2026)."
               }
             }
           }
@@ -107,14 +107,14 @@
                 "filter_time": "Tijdstip",
                 "filter_window_minutes": "Marge rondom de gekozen tijd (± minuten)",
                 "filter_date": "Specifieke datum",
-                "filter_train_types": "Treintypes"
+                "filter_train_types": "Treintypes of lijnnummers"
               },
               "data_description": {
                 "filter_days": "Kies één of meerdere weekdagen. Zodra de geselecteerde dag van vandaag voorbij is, springt de sensor naar de volgende geselecteerde dag. Leeg laten betekent: elke dag.",
                 "filter_time": "Ankermoment voor de reis-zoekopdracht. Werkt samen met de marge-slider hieronder. Leeg laten betekent: gebruik de huidige tijd.",
                 "filter_window_minutes": "Hoeveel minuten vóór en na de gekozen tijd in de resultaten blijven. 0 betekent: laat alleen reizen op of ná het ankermoment zien.",
                 "filter_date": "Pin de route op één specifieke datum. Dag-van-de-week en doorrol-gedrag worden overgeslagen — de sensor wordt leeg zodra die datum plus de marge voorbij is.",
-                "filter_train_types": "Beperk deze route tot een of meer NS-treincategorieën. Een reis blijft alleen staan als élke trein erin van een gekozen type is: kies je Intercity en Intercity direct, dan valt een reis met een sprinter erin af. Laat leeg om alle types toe te staan. Gepinde favorieten blijven altijd staan, ongeacht hun type. Andere codes kun je zelf intypen; het attribuut available_train_types op de sensor laat zien welke codes deze route echt rijdt."
+                "filter_train_types": "Beperk deze route tot een of meer NS-treincategorieën. Een reis blijft alleen staan als élke trein erin van een gekozen type is: kies je Intercity en Intercity direct, dan valt een reis met een sprinter erin af. Laat leeg om alle types toe te staan. Gepinde favorieten blijven altijd staan, ongeacht hun type. Andere codes kun je zelf intypen; het attribuut available_train_types op de sensor laat zien welke codes deze route echt rijdt. Een lijnnummer kan ook: typ IC5 of S75 om alleen reizen met die lijn te houden (NS-lijnnummers, vanaf 13 december 2026)."
               }
             }
           }
@@ -146,8 +146,6 @@
           "track_favourites_on_map": "Favorieten op de kaart tonen",
           "favourite_track_seconds": "Interval favorietpositie (seconden)",
           "disruptions": "Storingen bijhouden",
-          "dienstkaartje": "Spoormedewerkers volgen (Dienstkaartje)",
-          "dienstkaartje_users": "Dienstkaartje-gebruikersnamen",
           "live_sensors": "Live-sensoren (snelheid, volgend station, voortgang)"
         },
         "data_description": {
@@ -161,8 +159,6 @@
           "track_favourites_on_map": "Maakt voor elke vastgezette favoriet een device tracker aan, zodat de trein waarin je zit op de kaart van Home Assistant verschijnt en zone-automatiseringen kan activeren. De positie wordt alleen opgehaald zolang een favoriet daadwerkelijk onderweg is.",
           "favourite_track_seconds": "Hoe vaak de positie van een vastgezette favoriet wordt ververst terwijl de trein rijdt. Korter betekent dat een snelle trein een zone minder snel mist. Bereik: 15 tot 120 seconden.",
           "disruptions": "Haalt bij elke verversing de actuele storingen en werkzaamheden bij NS op — één landelijk verzoek dat alle routes delen. Geeft elke route een sensor met het aantal storingen dat dat traject raakt, plus één sensor voor het hele land, en vult de storingenkaart.",
-          "dienstkaartje": "Laat zien welke trein de mensen die je volgt rijden, via dienstkaartje.nl — een project van Dutchbeard waar spoormedewerkers hun eigen dienst publiceren. Standaard uit. Alleen de gebruikersnamen hieronder worden opgevraagd, en alleen wat iemand zelf publiceert wordt getoond: geen ritnummers als die verborgen zijn, geen tijden als die verborgen zijn.",
-          "dienstkaartje_users": "Gebruikersnamen op dienstkaartje.nl, gescheiden door komma's; maximaal tien. Achter een dubbele punt mag je eigen label: machinist_jan:machinist — de site publiceert zelf geen functies. Elke naam kost één verzoek aan hun server per verversing.",
           "live_sensors": "Voegt sensoren toe over waar de trein van elke route nu is: snelheid, volgend station, of hij op een station staat en hoe ver hij op jouw stuk is. Ze volgen je vastgepinde favoriet, anders het eerstvolgende vertrek. NS wordt hooguit eens per minuut bevraagd, alleen vanaf een half uur voor vertrek tot aankomst, en alleen als één van die sensoren aan staat."
         }
       }
@@ -254,9 +250,6 @@
       "national_disruptions": {
         "name": "Storingen in het land"
       },
-      "staff_shift": {
-        "name": "Dienstkaartje dienst"
-      },
       "departure": {
         "name": "Vertrek"
       },
@@ -280,6 +273,9 @@
       },
       "train_type": {
         "name": "Treinsoort"
+      },
+      "line_number": {
+        "name": "Lijnnummer"
       },
       "crowd": {
         "name": "Drukte",

@@ -71,14 +71,14 @@
                 "filter_time": "Time of day",
                 "filter_window_minutes": "Margin around the chosen time (± minutes)",
                 "filter_date": "Specific date",
-                "filter_train_types": "Train types"
+                "filter_train_types": "Train types or line numbers"
               },
               "data_description": {
                 "filter_days": "Pick one or more weekdays. The sensor rolls forward to the next selected day once today's selection is in the past. Leave empty to allow every day.",
                 "filter_time": "Anchor moment for the trip search. Combined with the margin slider below. Leave empty to use the current time.",
                 "filter_window_minutes": "How many minutes before and after the chosen time to keep in the result. 0 means: only show trips at or after the anchor.",
                 "filter_date": "Pin the route to one specific date. Day-of-week and rolling behaviour are skipped — the sensor empties once that date plus its margin has passed.",
-                "filter_train_types": "Limit this route to one or more NS train categories. A trip is kept only when every train in it is one of the chosen types, so Intercity plus Intercity direct drops a trip that also needs a sprinter. Leave empty to allow every type. Pinned favourites are always kept, whatever they run on. Codes beyond the listed ones can be typed; the sensor's available_train_types attribute shows which codes this route actually runs."
+                "filter_train_types": "Limit this route to one or more NS train categories. A trip is kept only when every train in it is one of the chosen types, so Intercity plus Intercity direct drops a trip that also needs a sprinter. Leave empty to allow every type. Pinned favourites are always kept, whatever they run on. Codes beyond the listed ones can be typed; the sensor's available_train_types attribute shows which codes this route actually runs. A line number works too: type IC5 or S75 to keep only trips on that line (NS line numbers, from 13 December 2026)."
               }
             }
           }
@@ -107,14 +107,14 @@
                 "filter_time": "Time of day",
                 "filter_window_minutes": "Margin around the chosen time (± minutes)",
                 "filter_date": "Specific date",
-                "filter_train_types": "Train types"
+                "filter_train_types": "Train types or line numbers"
               },
               "data_description": {
                 "filter_days": "Pick one or more weekdays. The sensor rolls forward to the next selected day once today's selection is in the past. Leave empty to allow every day.",
                 "filter_time": "Anchor moment for the trip search. Combined with the margin slider below. Leave empty to use the current time.",
                 "filter_window_minutes": "How many minutes before and after the chosen time to keep in the result. 0 means: only show trips at or after the anchor.",
                 "filter_date": "Pin the route to one specific date. Day-of-week and rolling behaviour are skipped — the sensor empties once that date plus its margin has passed.",
-                "filter_train_types": "Limit this route to one or more NS train categories. A trip is kept only when every train in it is one of the chosen types, so Intercity plus Intercity direct drops a trip that also needs a sprinter. Leave empty to allow every type. Pinned favourites are always kept, whatever they run on. Codes beyond the listed ones can be typed; the sensor's available_train_types attribute shows which codes this route actually runs."
+                "filter_train_types": "Limit this route to one or more NS train categories. A trip is kept only when every train in it is one of the chosen types, so Intercity plus Intercity direct drops a trip that also needs a sprinter. Leave empty to allow every type. Pinned favourites are always kept, whatever they run on. Codes beyond the listed ones can be typed; the sensor's available_train_types attribute shows which codes this route actually runs. A line number works too: type IC5 or S75 to keep only trips on that line (NS line numbers, from 13 December 2026)."
               }
             }
           }
@@ -146,8 +146,6 @@
           "track_favourites_on_map": "Show favourites on the map",
           "favourite_track_seconds": "Favourite position interval (seconds)",
           "disruptions": "Follow disruptions",
-          "dienstkaartje": "Follow railway staff (Dienstkaartje)",
-          "dienstkaartje_users": "Dienstkaartje usernames",
           "live_sensors": "Live sensors (speed, next station, progress)"
         },
         "data_description": {
@@ -161,8 +159,6 @@
           "track_favourites_on_map": "Publishes a device tracker for every pinned favourite, so the train you are travelling on appears on the Home Assistant map and can trigger zone automations. The position is only fetched while a favourite is actually en route.",
           "favourite_track_seconds": "How often the position of a pinned favourite is refreshed while it is en route. Shorter means a zone is less likely to be missed by a fast train. Range: 15 to 120 seconds.",
           "disruptions": "Fetches NS's current disruptions and engineering works on every refresh — one national request shared by all routes. Gives each route a sensor counting the disruptions that touch it, adds one for the country as a whole, and feeds the disruptions card.",
-          "dienstkaartje": "Shows which train the people you follow are working, from dienstkaartje.nl — a project by Dutchbeard where railway staff publish their own shift. Off by default. Only the usernames below are ever looked up, and only what each person chooses to publish is shown: no train numbers where they hide them, no times where they hide those.",
-          "dienstkaartje_users": "Usernames on dienstkaartje.nl, separated by commas; at most ten. A name may carry your own label after a colon — machinist_jan:machinist — because the site publishes no roles itself. Each name costs one request to their server per refresh.",
           "live_sensors": "Adds sensors about where each route's train is right now: speed, next station, whether it is at a station, and how far along your stretch it is. They follow your pinned favourite, or else the next departure. NS is asked at most once a minute, only from half an hour before that train leaves until it arrives, and only while one of those sensors is enabled."
         }
       }
@@ -254,9 +250,6 @@
       "national_disruptions": {
         "name": "Disruptions nationwide"
       },
-      "staff_shift": {
-        "name": "Dienstkaartje shift"
-      },
       "departure": {
         "name": "Departure"
       },
@@ -280,6 +273,9 @@
       },
       "train_type": {
         "name": "Train type"
+      },
+      "line_number": {
+        "name": "Line number"
       },
       "crowd": {
         "name": "Crowding",

@@ -1,7 +1,11 @@
 """Coverage for the pure _validate_route helper in config_flow."""
 from __future__ import annotations
 
-from custom_components.ns_reisadvies.config_flow import _station_selector, _validate_route
+from custom_components.ns_reisadvies.config_flow import (
+    _station_field,
+    _station_selector,
+    _validate_route,
+)
 from custom_components.ns_reisadvies.const import (
     CONF_FROM_STATION,
     CONF_ROUTE_NAME,
@@ -72,3 +76,24 @@ def test_validate_route_same_stations_same_name_blocks():
 def test_station_selector_constructs_dropdown():
     sel = _station_selector()
     assert sel is not None
+
+
+def test_validate_route_empty_station_is_an_error():
+    """Station fields start empty since 2.31.0, so an empty submit must not crash."""
+    errors = _validate_route({CONF_FROM_STATION: "", CONF_TO_STATION: "Hilversum"}, [])
+    assert errors[CONF_FROM_STATION] == "unknown_station"
+    errors = _validate_route({CONF_FROM_STATION: "Hilversum"}, [])
+    assert errors[CONF_TO_STATION] == "unknown_station"
+
+
+def test_station_field_starts_empty_or_on_the_current_value():
+    assert _station_field(CONF_FROM_STATION).description == {"suggested_value": ""}
+    assert _station_field(CONF_FROM_STATION, "Hilversum").description == {
+        "suggested_value": "Hilversum"
+    }
+
+
+def test_validate_route_accepts_the_renamed_maastricht_station():
+    """Maastricht Randwyck became Maastricht Brightlands on 30 November 2026."""
+    for name in ("Maastricht Brightlands", "Maastricht Randwyck"):
+        assert _validate_route({CONF_FROM_STATION: name, CONF_TO_STATION: "Maastricht"}, []) == {}

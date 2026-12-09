@@ -16,9 +16,6 @@
       "national_disruptions": {
         "default": "mdi:alert-circle-outline"
       },
-      "staff_shift": {
-        "default": "mdi:badge-account-horizontal-outline"
-      },
       "departure": {
         "default": "mdi:train-car"
       },
@@ -42,6 +39,9 @@
       },
       "train_type": {
         "default": "mdi:train"
+      },
+      "line_number": {
+        "default": "mdi:numeric"
       },
       "crowd": {
         "default": "mdi:account-group"
