@@ -13,6 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 
 if TYPE_CHECKING:
     from .coordinator import NSUpdateCoordinator
+    from .saved_trips import SavedTrips
 
 
 @dataclass
@@ -41,6 +42,9 @@ class NSRuntimeData:
 
     # /v2/stations response, cached per-HA-boot. {code: {name, lat, lng}}
     stations_geo: dict[str, dict[str, Any]] | None = None
+
+    # v2.32.0: trips saved from the search card, per user.
+    saved_trips: SavedTrips | None = None
 
     # Active live-train-map WebSocket sessions. Keyed by session_id.
     live_sessions: dict[str, dict[str, Any]] = field(default_factory=dict)

@@ -62,8 +62,9 @@ slots, train composition, and an opt-in live train map.
   no manual `resources:` editing.
 - **Search card** for looking a journey up on the spot: two stations,
   optionally one to travel via, a time, a train-type filter, and the
-  answer in the same timeline as the ordinary card. No route needed,
-  nothing stored.
+  answer in the same timeline as the ordinary card. No route needed.
+  A result can be saved with its heart and is then kept, per user,
+  until you have arrived.
 - **Disruptions**: what NS says is wrong with the railway — unplanned
   disruptions, engineering works and calamity announcements — as a
   card that shows the affected stretch on a map, and as sensors: one
@@ -588,6 +589,26 @@ integration, so typing stays instant and costs NS nothing. A search
 stores nothing on the server — no route, no favourite, no sensor —
 and the last five searches are remembered in that browser alone, as
 buttons above the form.
+
+**Saving a trip until you have arrived (v2.32.0).** Every search result
+has a heart. Tap it and that one trip is saved in Home Assistant for
+the user who is logged in, so it is there on every device you use:
+search at home, follow the trip on your phone in the train. Saved
+trips are listed under *Saved trips*, without searching again, with
+the current times, platforms and the live-map button: above the form
+when you open the card, and on top of the results once you search.
+
+- A saved trip is refreshed at NS about once a minute, and only while
+  a search card is on screen. Nothing runs in the background.
+- It disappears by itself 30 minutes after arrival (the real arrival
+  when the train is late). Tap the heart again to remove it sooner.
+- Each user has their own list, of at most 10 trips. Another person in
+  the household does not see yours.
+- When NS does not answer, the last known copy stays on screen.
+- A saved trip has no entities: it cannot trigger an automation. Use a
+  route for that.
+- The trips are kept in `.storage/ns_reisadvies_saved_trips` and are
+  deleted when the integration is removed.
 
 The visual editor sets the title, the number of trips and the font
 scale. The keys below it are YAML-only: the card is a search box, so

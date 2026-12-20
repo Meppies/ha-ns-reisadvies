@@ -70,6 +70,12 @@ const I18N = {
     search_unavailable: "NS is not answering right now.",
     search_no_match: "No trips match those train types.",
     search_no_trips: "No trips found for this search.",
+    search_saved: "Saved trips",
+    search_results: "Search results",
+    search_save: "Save until arrival",
+    search_unsave: "Stop saving",
+    search_save_failed: "Saving did not work. Try again.",
+    search_save_too_many: "No more than 10 saved trips. Remove one first.",
     disruptions_none: "No disruptions right now.",
     disruptions_unavailable: "Cannot reach NS for disruptions.",
     disruptions_kind_DISRUPTION: "Disruption",
@@ -152,6 +158,12 @@ const I18N = {
     search_unavailable: "NS antwoordt op dit moment niet.",
     search_no_match: "Geen ritten met die treinsoorten.",
     search_no_trips: "Geen ritten gevonden voor deze zoekopdracht.",
+    search_saved: "Bewaarde reizen",
+    search_results: "Zoekresultaten",
+    search_save: "Bewaren tot aankomst",
+    search_unsave: "Niet meer bewaren",
+    search_save_failed: "Bewaren is niet gelukt. Probeer het opnieuw.",
+    search_save_too_many: "Niet meer dan 10 bewaarde reizen. Haal er eerst een weg.",
     disruptions_none: "Op dit moment geen storingen.",
     disruptions_unavailable: "Kan de storingen niet bij NS ophalen.",
     disruptions_kind_DISRUPTION: "Storing",
@@ -357,6 +369,12 @@ class NSReisadviesCard extends HTMLElement {
   _favouritesAllowed() {
     return !!(this._config && this._config.entity);
   }
+
+  // v2.32.0: hooks for the search card, which groups saved trips above
+  // the results and explains its heart; a route's card needs neither.
+  _sectionLabel(_isFav, _tIdx, _favCount) { return ""; }
+  _rowLimit(_pinnedCount) { return this._config.max_rows; }
+  _heartTitle(_isFav) { return ""; }
 
   // --- expiry / cleanup ----------------------------------------------------
   cleanOldFavorites(serverTracked) {
@@ -698,17 +716,12 @@ class NSReisadviesCard extends HTMLElement {
       t => _isPinnedCtx(t.ctxRecon) || !_hasDeparted(t)
     );
 
-    const tripsToShow = freshTrips.filter((trip, index) => {
-      const ctx = trip.ctxRecon;
-      let isFav = false;
-
-      if (ctx) {
-        if (serverTracked.includes(ctx) && !this._pendingUntrack.has(ctx)) isFav = true;
-        if (this._pendingTrack.has(ctx)) isFav = true;
-      }
-
-      return index < this._config.max_rows || isFav;
-    });
+    const rowLimit = this._rowLimit(
+      freshTrips.filter(trip => _isPinnedCtx(trip.ctxRecon)).length,
+    );
+    const tripsToShow = freshTrips.filter(
+      (trip, index) => index < rowLimit || _isPinnedCtx(trip.ctxRecon),
+    );
 
     if (tripsToShow.length === 0) {
       this.content.innerHTML = `<div style="padding: 20px; text-align: center;">${t("no_trips", this._hass)}</div>`;
@@ -727,6 +740,8 @@ class NSReisadviesCard extends HTMLElement {
           border-radius: 4px; background: #FFC917; color: #003082; white-space: nowrap;
         }
         .heart-grey { color: var(--disabled-text-color); opacity: 0.3; }
+        .ns-section-label { font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.04em;
+          color: var(--secondary-text-color); margin: 4px 0 -4px 0; }
         .heart-red { color: #ff5252; opacity: 1; }
         .tl-grid { display: grid; grid-template-columns: 75px 25px 1fr; gap: 0; }
         .tl-time { text-align: right; font-weight: bold; font-size: 1.1em; padding-right: 12px; color: var(--primary-text-color); white-space: nowrap; }
@@ -934,13 +949,13 @@ class NSReisadviesCard extends HTMLElement {
     const unknownLabel = t("unknown", this._hass);
     const platformLabel = t("platform", this._hass);
 
+    const _isFavTrip = (trip) => _isPinnedCtx(trip.ctxRecon);
+    const favCount = tripsToShow.filter(_isFavTrip).length;
+
     tripsToShow.forEach((trip, tIdx) => {
       const ctx = trip.ctxRecon;
-      let isFav = false;
-      if (ctx) {
-        if (serverTracked.includes(ctx) && !this._pendingUntrack.has(ctx)) isFav = true;
-        if (this._pendingTrack.has(ctx)) isFav = true;
-      }
+      const isFav = _isFavTrip(trip);
+      html += this._sectionLabel(isFav, tIdx, favCount);
 
       let dist = 0;
       const isCancelled = trip.status === "CANCELLED";
@@ -948,7 +963,7 @@ class NSReisadviesCard extends HTMLElement {
 
       html += `<div class="trip-wrapper">
         <div class="trip-header-bar">
-          <div class="fav-heart ${isFav ? "heart-red" : "heart-grey"}" data-idx="${tIdx}" data-ctx="${ctx || ""}" data-fav="${isFav}" style="${this._favouritesAllowed() ? "" : "display:none"}">
+          <div class="fav-heart ${isFav ? "heart-red" : "heart-grey"}" data-idx="${tIdx}" data-ctx="${ctx || ""}" data-fav="${isFav}" title="${this._heartTitle(isFav)}" style="${this._favouritesAllowed() ? "" : "display:none"}">
             <ha-icon icon="${isFav ? "mdi:heart" : "mdi:heart-outline"}"></ha-icon>
           </div>
         </div>`;
@@ -3378,8 +3393,10 @@ class NSReisadviesEditor extends HTMLElement {
 // instead of a route's sensor it renders the answer to a one-off
 // search, which is why it extends the card rather than copying it.
 //
-// Nothing is stored on the server: no route, no favourite, no sensor.
-// The recent searches live in this browser alone.
+// A search stores nothing on the server: no route, no sensor. The
+// recent searches live in this browser alone. Since v2.32.0 the heart
+// on a result saves that one trip in Home Assistant for the user who
+// is logged in, so it is there on every device until arrival.
 class NSReisadviesSearchCard extends NSReisadviesCard {
   static getConfigElement() {
     return document.createElement("ns-reisadvies-search-editor");
@@ -3398,10 +3415,12 @@ class NSReisadviesSearchCard extends NSReisadviesCard {
       fav_slots: 0,
       fav_hours: 0,
       ...given,
-      // A search has no route behind it, so there is no entity and
-      // nothing to pin a favourite to.
+      // A search has no route behind it, so there is no entity; the
+      // heart saves the trip itself, not a favourite on a route.
       entity: "",
     });
+    this._found = [];
+    this._saved = [];
     this._query = {
       from: given.from || "",
       to: given.to || "",
@@ -3422,7 +3441,169 @@ class NSReisadviesSearchCard extends NSReisadviesCard {
   // The ordinary card reads a sensor; this one reads its own answer.
   _sourceState() { return this._result; }
   _hasSource() { return !!this._result; }
-  _favouritesAllowed() { return false; }
+  _favouritesAllowed() { return true; }
+
+  // A saved trip ends at arrival, decided by the server; the route
+  // card's retention timer and automatic favourites do not apply.
+  cleanOldFavorites() {}
+  processAutoFavs() {}
+
+  // Saved trips come on top of the row limit instead of eating into it.
+  _rowLimit(pinnedCount) { return this._config.max_rows + pinnedCount; }
+
+  _heartTitle(isFav) {
+    return t(isFav ? "search_unsave" : "search_save", this._hass);
+  }
+
+  _sectionLabel(isFav, tIdx, favCount) {
+    if (!favCount) return "";
+    const key = isFav && tIdx === 0 ? "search_saved"
+      : (!isFav && tIdx === favCount ? "search_results" : null);
+    return key ? `<div class="ns-section-label">${t(key, this._hass)}</div>` : "";
+  }
+
+  _isPinned(ctx) {
+    if (!ctx) return false;
+    const saved = (this._saved || []).some(trip => trip.ctxRecon === ctx);
+    return (saved && !this._pendingUntrack.has(ctx)) || this._pendingTrack.has(ctx);
+  }
+
+  // One list for the renderer: saved trips first (earliest departure
+  // on top), then the search results that are not saved.
+  _compose() {
+    const saved = this._saved || [];
+    const savedCtx = saved.map(trip => trip.ctxRecon);
+    const all = saved.concat(
+      (this._found || []).filter(trip => !savedCtx.includes(trip.ctxRecon)),
+    );
+    if (!all.length) {
+      // Also for the 30-second redraw, which would otherwise draw the
+      // route card's "select a sensor" over the hint.
+      this._result = null;
+      this._lastStateObj = null;
+      return;
+    }
+    const departs = (trip) => {
+      const origin = ((trip.legs || [])[0] || {}).origin || {};
+      return new Date(origin.plannedDateTime || 0).getTime() || 0;
+    };
+    const pinned = all.filter(trip => this._isPinned(trip.ctxRecon))
+      .sort((a, b) => departs(a) - departs(b));
+    const rest = all.filter(trip => !this._isPinned(trip.ctxRecon));
+    this._result = {
+      state: "search",
+      attributes: {
+        trips: pinned.concat(rest),
+        tracked_trips: savedCtx,
+        live_train_map_enabled: true,
+        live_map_refresh_seconds: 10,
+        from_station: this._query.from,
+        to_station: this._query.to,
+        target_day_offset: 0,
+        target_date: null,
+        filter_days: [],
+        filter_date: null,
+      },
+    };
+    this._lastStateObj = this._result;
+  }
+
+  // During the ride there is no search on screen, so the saved trips
+  // go above the form; with search results they stay on top of those.
+  _placeContent() {
+    const card = this.content && this.content.parentNode;
+    if (!card || !this.form) return;
+    const above = (this._saved || []).length > 0 && !(this._found || []).length;
+    if (above && this.content.nextSibling !== this.form) {
+      card.insertBefore(this.content, this.form);
+    } else if (!above && this.form.nextSibling !== this.content) {
+      card.appendChild(this.content);
+    }
+  }
+
+  _renderTrips() {
+    this._compose();
+    this._placeContent();
+    if (this._result) {
+      this.updateContent();
+      return;
+    }
+    if (!this.content || this._busy) return;
+    this.content.innerHTML =
+      `<div class="ns-search-hint">${t(this._problem || "search_hint", this._hass)}</div>`;
+  }
+
+  // The server refreshes a saved trip at NS at most once per 45 s and
+  // forgets it after arrival, so asking again is all the card does.
+  async _loadSaved() {
+    if (!this._hass || this._savedBusy) return;
+    this._savedBusy = true;
+    try {
+      const answer = await this._hass.callWS({ type: "ns_reisadvies/saved_trips" });
+      this._saved = (answer && answer.trips) || [];
+      this._renderTrips();
+    } catch (err) {
+      // Keep showing the last copy: on a train the connection comes and goes.
+      console.warn("[ns-reisadvies] saved trips unavailable", err);
+    }
+    this._savedBusy = false;
+  }
+
+  async toggleFavorite(ctxRecon, isCurrentlySaved, event) {
+    if (event) event.stopPropagation();
+    if (!ctxRecon || !this._hass) return;
+    const trip = ((this._result && this._result.attributes.trips) || [])
+      .find(candidate => candidate.ctxRecon === ctxRecon);
+    if (!trip) return;
+
+    const pending = isCurrentlySaved ? this._pendingUntrack : this._pendingTrack;
+    (isCurrentlySaved ? this._pendingTrack : this._pendingUntrack).delete(ctxRecon);
+    pending.add(ctxRecon);
+    this._problem = null;
+    this._renderTrips();
+
+    let problem = null;
+    try {
+      const answer = await this._hass.callWS(isCurrentlySaved
+        ? { type: "ns_reisadvies/unsave_trip", ctx_recon: ctxRecon }
+        : { type: "ns_reisadvies/save_trip", ctx_recon: ctxRecon, trip });
+      this._saved = (answer && answer.trips) || [];
+      if (answer && answer.problem) {
+        problem = answer.problem === "too_many" ? "search_save_too_many" : "search_save_failed";
+      }
+    } catch (err) {
+      console.warn("[ns-reisadvies] saving the trip failed", err);
+      problem = "search_save_failed";
+    }
+    pending.delete(ctxRecon);
+    this._problem = problem;
+    this._renderTrips();
+    this._renderForm();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    if (this._savedTick == null) {
+      this._savedTick = setInterval(() => {
+        if (document.visibilityState !== "hidden") this._loadSaved();
+      }, 60 * 1000);
+      // A phone that comes back out of a pocket asks at once.
+      this._onVisible = () => {
+        if (document.visibilityState === "visible") this._loadSaved();
+      };
+      document.addEventListener("visibilitychange", this._onVisible);
+    }
+    this._loadSaved();
+  }
+
+  disconnectedCallback() {
+    if (this._savedTick != null) {
+      clearInterval(this._savedTick);
+      this._savedTick = null;
+      document.removeEventListener("visibilitychange", this._onVisible);
+    }
+    super.disconnectedCallback();
+  }
 
   set hass(hass) {
     const first = !this._hass;
@@ -3432,6 +3613,7 @@ class NSReisadviesSearchCard extends NSReisadviesCard {
     if (first) {
       this._loadStations();
       this._restoreRecent();
+      this._loadSaved();
       if (this._query.from && this._query.to && this._config.auto_search) {
         this._runSearch();
       }
@@ -3878,8 +4060,10 @@ class NSReisadviesSearchCard extends NSReisadviesCard {
     this._busy = true;
     this._problem = null;
     this._renderForm();
-    this.content.innerHTML =
-      `<div class="ns-search-hint">${t("search_searching", this._hass)}</div>`;
+    if (!this._saved.length) {
+      this.content.innerHTML =
+        `<div class="ns-search-hint">${t("search_searching", this._hass)}</div>`;
+    }
 
     let answer = null;
     try {
@@ -3904,30 +4088,9 @@ class NSReisadviesSearchCard extends NSReisadviesCard {
     if (answer && answer.problem) this._problem = `search_${answer.problem}`;
     if (!this._problem && !trips.length) this._problem = "search_no_trips";
 
-    if (trips.length) {
-      this._rememberRecent(q);
-      this._result = {
-        state: "search",
-        attributes: {
-          trips,
-          tracked_trips: [],
-          live_train_map_enabled: true,
-          live_map_refresh_seconds: 10,
-          from_station: q.from,
-          to_station: q.to,
-          target_day_offset: 0,
-          target_date: null,
-          filter_days: [],
-          filter_date: null,
-        },
-      };
-      this._lastStateObj = this._result;
-      this.updateContent();
-    } else {
-      this._result = null;
-      this.content.innerHTML =
-        `<div class="ns-search-hint">${t(this._problem, this._hass)}</div>`;
-    }
+    if (trips.length) this._rememberRecent(q);
+    this._found = trips;
+    this._renderTrips();
     this._renderForm();
   }
 
@@ -4498,7 +4661,7 @@ window.customCards.push({
 });
 
 console.info(
-  "%c NS-REISADVIES-CARD %c v2.31.0 ",
+  "%c NS-REISADVIES-CARD %c v2.32.0 ",
   "color: white; background: #003082; font-weight: 700;",
   "color: #003082; background: #FFC917; font-weight: 700;"
 );

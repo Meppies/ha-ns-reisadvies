@@ -36,6 +36,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
 
 from ._disruptions import affecting, of_types, station_keys_of
 from ._live import position_along
@@ -74,6 +75,7 @@ from .const import (
     SUBENTRY_TYPE_ROUTE,
 )
 from .coordinator import NSUpdateCoordinator
+from .saved_trips import SavedTrips, needs_refresh
 from .types import NSConfigEntry, NSRuntimeData
 
 # Hub-wide options keys — these are the entries that move from
@@ -482,6 +484,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: NSConfigEntry) -> bool:
         entry.async_on_unload(coordinator.async_stop_focus_tick)
 
     runtime.coordinators = coordinators
+    runtime.saved_trips = SavedTrips(hass)
+    await runtime.saved_trips.async_load()
     entry.runtime_data = runtime
 
     # Backfill: link existing entities to their subentry by unique_id.
@@ -501,6 +505,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: NSConfigEntry) -> bool:
         websocket_api.async_register_command(hass, _ws_train_progress)
         websocket_api.async_register_command(hass, _ws_stations)
         websocket_api.async_register_command(hass, _ws_search)
+        websocket_api.async_register_command(hass, _ws_saved_trips)
+        websocket_api.async_register_command(hass, _ws_save_trip)
+        websocket_api.async_register_command(hass, _ws_unsave_trip)
         websocket_api.async_register_command(hass, _ws_disruptions)
         hass.data[DOMAIN]["_ws_registered"] = True
 
@@ -965,6 +972,91 @@ async def _ws_search(
     connection.send_result(msg["id"], {"trips": trips, "problem": problem})
 
 
+def _saved_or_error(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> SavedTrips | None:
+    """The saved-trips store, or None after telling the caller the hub is not loaded."""
+    runtime = _runtime(hass)
+    saved = runtime.saved_trips if runtime is not None else None
+    if saved is None:
+        connection.send_error(msg["id"], "no_hub", "NS Reisadvies hub not loaded")
+    return saved
+
+
+def _saved_answer(saved: SavedTrips, user_id: str) -> dict[str, Any]:
+    """What the search card gets: this user's saved trips, as the card draws them."""
+    return {"trips": [record["trip"] for record in saved.records(user_id)]}
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ns_reisadvies/saved_trips"})
+@websocket_api.async_response
+async def _ws_saved_trips(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The caller's saved trips, refreshed at NS when the held copy is stale.
+
+    A trip that is over is forgotten here; one NS no longer answers for keeps its last copy.
+    """
+    saved = _saved_or_error(hass, connection, msg)
+    if saved is None:
+        return
+    user_id = connection.user.id
+    now = dt_util.utcnow()
+    await saved.async_prune(now)
+    stale = [r["ctx_recon"] for r in saved.records(user_id) if needs_refresh(r, now)]
+    coord = _any_coordinator(hass)
+    if stale and coord is not None:
+        await saved.async_update(
+            user_id, await coord.async_fetch_saved_trips(stale), now
+        )
+        # An arrival that moved up may have ended the trip.
+        await saved.async_prune(now)
+    connection.send_result(msg["id"], _saved_answer(saved, user_id))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "ns_reisadvies/save_trip",
+        vol.Required("ctx_recon"): str,
+        vol.Required("trip"): dict,
+    }
+)
+@websocket_api.async_response
+async def _ws_save_trip(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Keep one search result for the caller until that trip has been made."""
+    saved = _saved_or_error(hass, connection, msg)
+    if saved is None:
+        return
+    user_id = connection.user.id
+    problem = await saved.async_add(
+        user_id, msg["ctx_recon"], msg["trip"], dt_util.utcnow()
+    )
+    connection.send_result(
+        msg["id"], {**_saved_answer(saved, user_id), "problem": problem}
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "ns_reisadvies/unsave_trip",
+        vol.Required("ctx_recon"): str,
+    }
+)
+@websocket_api.async_response
+async def _ws_unsave_trip(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Forget one of the caller's saved trips."""
+    saved = _saved_or_error(hass, connection, msg)
+    if saved is None:
+        return
+    user_id = connection.user.id
+    await saved.async_remove(user_id, msg["ctx_recon"])
+    connection.send_result(msg["id"], _saved_answer(saved, user_id))
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "ns_reisadvies/disruptions",
@@ -1224,3 +1316,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: NSConfigEntry) -> bool:
     # instead of serving a stale cache for the remainder of its TTL.
     hass.data.get(DOMAIN, {}).pop("shared_cache", None)
     return unload_ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: NSConfigEntry) -> None:
+    """Removing the integration also removes the trips its users had saved."""
+    await SavedTrips(hass).async_remove_store()

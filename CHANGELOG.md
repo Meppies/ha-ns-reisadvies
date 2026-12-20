@@ -4,6 +4,35 @@ All notable changes to this integration will be documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.32.0] — 2026-12-20
+
+### Added — save a search result until you have arrived
+
+- **Search card:** every result has a heart. Tapping it saves that trip
+  in Home Assistant for the user who is logged in, so a trip looked up
+  at home is on the phone during the ride. Saved trips are listed under
+  *Saved trips* with current times, platforms, stops and the live-map
+  button, without a new search: above the form when the card opens, on
+  top of the results after a search.
+- A saved trip is refreshed at NS about once a minute while a search
+  card is on screen, and is forgotten 30 minutes after arrival (the
+  actual arrival when the train is delayed). When NS does not answer,
+  the last copy stays visible.
+- Saved trips are per Home Assistant user, at most 10 each, stored in
+  `.storage/ns_reisadvies_saved_trips`. Removing the integration
+  deletes that file.
+- WebSocket commands `ns_reisadvies/saved_trips`,
+  `ns_reisadvies/save_trip` and `ns_reisadvies/unsave_trip`.
+- Saved trips do not eat into the card's number of trips: `max_rows`
+  search results are shown below them.
+
+### Fixed
+
+- **Search card showed "select a sensor" after a search without
+  results.** A second search that found nothing left the previous
+  answer behind for the card's 30-second redraw, which then drew the
+  route card's empty state.
+
 ## [2.31.0] — 2026-12-09
 
 ### Added — NS line numbers (timetable 2027)

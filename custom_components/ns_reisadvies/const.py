@@ -203,3 +203,14 @@ PRORAIL_RAIL_URL = (
 # Storage
 STORAGE_VERSION = 1
 STORAGE_KEY = "ns_reisadvies_tracked_trips"
+
+# Saved trips (v2.32.0): trips kept from the search card, per user,
+# until the traveller has arrived. See saved_trips.py.
+SAVED_TRIPS_STORAGE_KEY = "ns_reisadvies_saved_trips"
+SAVED_TRIPS_MAX = 10  # per user
+SAVED_TRIP_GRACE_MINUTES = 30  # kept this long after arrival
+# Shorter than the card's 60-second poll on purpose: with equal periods a
+# poll lands a hair before the copy is due and every other one is skipped.
+SAVED_TRIP_REFRESH_SECONDS = 45  # NS is asked at most this often per trip
+SAVED_TRIP_FALLBACK_HOURS = 24  # for a trip without an arrival time
+SAVED_TRIP_MAX_BYTES = 400_000  # one trip as JSON; a real one is far smaller

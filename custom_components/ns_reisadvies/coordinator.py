@@ -1927,6 +1927,41 @@ class NSUpdateCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         await self._annotate_compositions(trips, headers, reset=False)
         return trips, None
 
+    async def async_fetch_saved_trips(
+        self, ctx_recons: list[str]
+    ) -> dict[str, dict[str, Any]]:
+        """Current state of saved trips, by ctxRecon; a trip NS cannot give is left out.
+
+        Like the search it touches none of the route's own state (v2.32.0).
+        """
+        if not self.api_key or not ctx_recons:
+            return {}
+        headers = {"Ocp-Apim-Subscription-Key": self.api_key}
+
+        async def _fetch(ctx: str) -> dict[str, Any] | None:
+            try:
+                async with asyncio.timeout(20):
+                    async with self._session.get(
+                        TRIP_API_URL, headers=headers, params={"ctxRecon": ctx},
+                    ) as response:
+                        if response.status != 200:
+                            _LOGGER.debug(
+                                "Saved trip refresh returned HTTP %s", response.status
+                            )
+                            return None
+                        payload = await response.json()
+            except (TimeoutError, aiohttp.ClientError) as err:
+                _LOGGER.debug("Saved trip refresh failed: %s", err)
+                return None
+            return payload if isinstance(payload, dict) and payload.get("legs") else None
+
+        answers = await asyncio.gather(*(_fetch(ctx) for ctx in ctx_recons))
+        fresh = {
+            ctx: trip for ctx, trip in zip(ctx_recons, answers, strict=True) if trip
+        }
+        await self._annotate_compositions(list(fresh.values()), headers, reset=False)
+        return fresh
+
     def _shared(self) -> dict[str, Any]:
         """The bucket every route coordinator in this install shares.
 
